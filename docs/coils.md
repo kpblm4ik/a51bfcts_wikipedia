@@ -59,6 +59,11 @@ custom_css: /css/main.css
     <img loading="lazy" decoding="async" src="/a51bfcts_wikipedia/images/covers/sandcoil.svg" alt="Песочная катушка">
     <h3>Песочная катушка</h3>
   </a>
+
+  <a href="Verylargecoil.html" class="item-card">
+    <img loading="lazy" decoding="async" src="/a51bfcts_wikipedia/images/covers/Verylargecoil.svg" alt="Очень большая катушка">
+    <h3>Очень большая катушка</h3>
+  </a>
 </div>
 
 <br>
