@@ -411,7 +411,9 @@
     $('#evKmh').textContent = Math.round(v * 3.6); $('#evKm').textContent = (pos / 1000).toFixed(2); $('#evTot').textContent = st.total;
     if (time > 9) $('#evHint').style.opacity = 0;
   }
-  function loop(t) { if (!run) return; const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; update(dt); render(); raf = requestAnimationFrame(loop); }
+  /* Если что-то сломалось, причина пишется на экране вместо чёрного экрана */
+  function fail(e) { run = false; cancelAnimationFrame(raf); $('#evHint').style.opacity = 1; $('#evHint').textContent = 'Ошибка: ' + (e && e.message || e); console.error(e); }
+  function loop(t) { if (!run) return; try { const dt = Math.max(0, Math.min(.05, (t - last) / 1000 || .016)); last = t; update(dt); render(); } catch (e) { return fail(e); } raf = requestAnimationFrame(loop); }
 
   function collect(gf) {
     gf.taken = true; st.total += gf.amount; st.found.push({ a: gf.amount, t: Date.now(), km: +(gf.s / 1000).toFixed(2) }); if (st.found.length > 200) st.found.shift(); save();
@@ -425,9 +427,11 @@
 
   function open() {
     ov.style.display = 'block'; document.body.style.overflow = 'hidden';
-    if (!SP.spruce) buildSprites();
-    resize(); pos = 0; v = 0; time = 0; jointIdx = 0; gifts = []; lastGift = 0; chunks.clear(); ensureGifts(1500);
-    $('#evHint').style.opacity = 1; audioInit(); run = true; last = performance.now(); raf = requestAnimationFrame(loop);
+    try {
+      if (!SP.spruce) buildSprites();
+      resize(); pos = 0; v = 0; time = 0; jointIdx = 0; gifts = []; lastGift = 0; chunks.clear(); ensureGifts(1500);
+      $('#evHint').style.opacity = 1; audioInit(); run = true; last = performance.now(); raf = requestAnimationFrame(loop);
+    } catch (e) { fail(e); }
   }
   function close() {
     run = false; cancelAnimationFrame(raf); ov.style.display = 'none'; document.body.style.overflow = '';
