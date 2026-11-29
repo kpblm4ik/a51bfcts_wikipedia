@@ -5,14 +5,18 @@
   const KEY = 'a51-evt-rain';
   const CFG = {
     speedKmh: 40,                 // скорость дрезины
-    gapMin: 2000, gapMax: 3000,   // подарки не чаще, чем раз в 2–3 км
-    firstMin: 900, firstMax: 1500,// первый подарок
-    amounts: [[1, 42], [2, 26], [5, 17], [10, 9], [20, 4.5], [50, 1.5]], // [сумма ₽, вес шанса]
+    dayCap: 100,                  // максимум ₽ в сутки (сбрасывается в полночь по времени телефона)
+    gapMin: 500, gapMax: 1000,    // подарок каждые 0,5–1 км (около минуты езды)
+    firstMin: 200, firstMax: 450,// первый подарок совсем близко
+    amounts: [[0.1, 40], [0.2, 28], [0.5, 18], [1, 8], [2, 4], [5, 1.5], [10, 0.5]], // [сумма ₽, вес шанса]
     camH: 1.35, block: 500
   };
   let st; try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { st = {}; }
-  st.total = st.total || 0; st.found = st.found || [];
+  st.total = st.total || 0; st.found = st.found || []; st.today = st.today || 0;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const r1 = n => Math.round(n * 10) / 10, fmt = n => String(r1(n)).replace('.', ',');
+  const left = () => Math.max(0, r1(CFG.dayCap - st.today));
+  function rollDay() { const d = new Date(), t = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); if (st.day !== t) { st.day = t; st.today = 0; save(); } }
   const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const hash = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
   const HZ = 'rgb(196,202,204)';
@@ -34,8 +38,9 @@
 @keyframes a51t{0%{opacity:0;transform:translate(-50%,16px) scale(.8)}12%{opacity:1;transform:translate(-50%,0) scale(1.05)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-40px)}}`;
   const sty = document.createElement('style'); sty.textContent = css; document.head.appendChild(sty);
   const btn = document.createElement('button'); btn.id = 'a51evBtn'; btn.textContent = '🎄 Деньги с неба'; btn.title = 'Ивент «Деньги падают с неба, да ещё как!»';
+  const HINT = 'Смотри под ёлками.<br>Заметил свёрток — нажми на него.';
   const ov = document.createElement('div'); ov.id = 'a51ev';
-  ov.innerHTML = '<canvas></canvas><div class="hud"><b id="evKmh">0</b> км/ч<br>Пройдено: <span id="evKm">0.00</span> км<br>Найдено: <b id="evTot">0</b> ₽</div><div class="btns"><button id="evMute" title="Звук">🔊</button><button id="evClose" title="Закрыть (Esc)">✕</button></div><div class="hint" id="evHint">Смотри под ёлками.<br>Заметил свёрток — нажми на него.</div><div class="toast" id="evToast"></div>';
+  ov.innerHTML = '<canvas></canvas><div class="hud"><b id="evKmh">0</b> км/ч<br>Пройдено: <span id="evKm">0.00</span> км<br>Найдено: <b id="evTot">0</b> ₽</div><div class="btns"><button id="evMute" title="Звук">🔊</button><button id="evClose" title="Закрыть (Esc)">✕</button></div><div class="hint" id="evHint">' + HINT + '</div><div class="toast" id="evToast"></div>';
   const mount = () => { document.body.appendChild(btn); document.body.appendChild(ov); };
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
   const cv = () => ov.querySelector('canvas'), $ = s => ov.querySelector(s);
@@ -217,8 +222,9 @@
   const stationOf = b => (b > 3 && hash(b * 97 + 11) > .92) ? { s0: b * BL + 200, s1: b * BL + 290, name: NAMES[Math.floor(hash(b * 5 + 1) * NAMES.length)] } : null;
 
   let gifts = [], lastGift = 0;
-  function pickAmount(r) { const tot = CFG.amounts.reduce((a, x) => a + x[1], 0); let v = r * tot; for (const [a, w] of CFG.amounts) { if ((v -= w) <= 0) return a; } return 1; }
+  function pickAmount(r) { const tot = CFG.amounts.reduce((a, x) => a + x[1], 0); let v = r * tot; for (const [a, w] of CFG.amounts) { if ((v -= w) <= 0) return a; } return CFG.amounts[0][0]; }
   function ensureGifts(limit) {
+    if (left() <= 0) return; // дневной лимит выбран: новых подарков нет
     while (lastGift < limit) {
       lastGift += gifts.length ? CFG.gapMin + Math.random() * (CFG.gapMax - CFG.gapMin) : CFG.firstMin + Math.random() * (CFG.firstMax - CFG.firstMin);
       const side = Math.random() < .5 ? -1 : 1;
@@ -268,15 +274,12 @@
   }
   const chunk = i => { let c = chunks.get(i); if (!c) { c = genChunk(i); chunks.set(i, c); } return c; };
 
-  /* ================= звук ================= */
-  let ac, master, windG, rumG, engG, nbuf, muted = false;
+  /* ================= звук: только стук колёс на стыках и звон подарка ================= */
+  let ac, master, nbuf, muted = false;
   function audioInit() {
     try {
-      ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = .75; master.connect(ac.destination);
+      ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : .75; master.connect(ac.destination);
       nbuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const loop = (f0, type, q) => { const s = ac.createBufferSource(); s.buffer = nbuf; s.loop = true; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = f0; f.Q.value = q; const gn = ac.createGain(); gn.gain.value = 0; s.connect(f); f.connect(gn); gn.connect(master); s.start(); return gn; };
-      windG = loop(900, 'bandpass', .5); rumG = loop(75, 'lowpass', 1);
-      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 34; const lf = ac.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 160; engG = ac.createGain(); engG.gain.value = 0; o.connect(lf); lf.connect(engG); engG.connect(master); o.start();
     } catch (e) { ac = null; }
   }
   function clack() {
@@ -295,15 +298,14 @@
   }
 
   /* ================= рендер ================= */
-  let g, W, H, F, hor, cx, pano, clouds, skyG, grain, run = false, raf = 0, last = 0;
-  let pos = 0, v = 0, time = 0, jointIdx = 0;
+  let g, W, H, F, hor, cx, pano, clouds, skyG, run = false, raf = 0, last = 0;
+  let pos = 0, v = 0, time = 0, jointIdx = 0, dtv = .016;
   const gm = new DOMMatrix(), bm = new DOMMatrix();
   function resize() {
     const c = cv(); W = Math.round(Math.min(innerWidth, 1000)); H = Math.round(innerHeight * W / innerWidth); c.width = W; c.height = H;
     g = c.getContext('2d'); F = Math.max(W * .85, H * .55); hor = H * .44; cx = W / 2;
     buildTextures(g); buildPano();
     skyG = g.createLinearGradient(0, 0, 0, hor); skyG.addColorStop(0, '#7f8b95'); skyG.addColorStop(.6, '#aab3b9'); skyG.addColorStop(1, '#c6cccd');
-    grain = mk(128, 128, (q) => { const im = q.createImageData(128, 128); for (let i = 0; i < im.data.length; i += 4) { const n = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = n; im.data[i + 3] = 255; } q.putImageData(im, 0, 0); });
   }
   function buildPano() {
     const PW = Math.round(2 * Math.PI * F), PH = Math.round(hor);
@@ -323,6 +325,20 @@
     });
   }
   function drawWrap(img, off, y) { const PW = img.width; let p = ((off % PW) + PW) % PW; const w1 = Math.min(W, PW - p); g.drawImage(img, p, 0, w1, img.height, 0, y, w1, img.height); if (w1 < W) g.drawImage(img, 0, 0, W - w1, img.height, w1, y, W - w1, img.height); }
+
+  /* снег: хлопья падают и разлетаются к краям, когда дрезина едет быстрее */
+  const snow = [];
+  const flake = top => ({ x: Math.random() * W, y: top ? -6 : Math.random() * H, z: .3 + Math.random() * .7, p: Math.random() * 6.3 });
+  function drawSnow() {
+    g.fillStyle = 'rgba(255,255,255,.82)'; g.beginPath();
+    for (let i = 0; i < snow.length; i++) {
+      const f = snow[i]; f.p += dtv;
+      f.y += (22 + 38 * f.z) * (1 + v * .03) * dtv; f.x += Math.sin(f.p * 1.4) * 10 * dtv + (f.x - cx) * v * .02 * f.z * dtv;
+      if (f.x < -6 || f.x > W + 6 || f.y > H + 6) { snow[i] = flake(true); continue; }
+      const r = .7 + 1.9 * f.z; g.moveTo(f.x + r, f.y); g.arc(f.x, f.y, r, 0, 6.3);
+    }
+    g.fill();
+  }
 
   function render() {
     const camH = CFG.camH, ph = (pos % 12.5) / Math.max(v, 1);
@@ -358,7 +374,7 @@
     // видимые объекты
     const items = [], i0 = Math.floor(pos / 40) - 1, i1 = Math.floor((pos + 520) / 40);
     for (let i = i0; i <= i1; i++) for (const o of chunk(i)) { const d = o.s - pos; if (d > .8 && d < 520) items.push({ o, d }); }
-    for (const gf of gifts) { const d = gf.s - pos; if (!gf.taken && d > .8 && d < 480) items.push({ o: { t: 'gift', ox: gf.ox, h: .6, v: 0, gf }, d }); }
+    for (const gf of gifts) { const d = gf.s - pos; if (!gf.taken && d > .8 && d < 480) items.push({ o: { t: 'gift', ox: gf.ox, h: 1.1, v: 0, gf }, d }); }
     items.sort((a, b) => b.d - a.d);
     let prev = null;
     for (const it of items) {
@@ -378,7 +394,7 @@
     // дымка у горизонта
     const hg = g.createLinearGradient(0, hor - 6, 0, hor + 40); hg.addColorStop(0, 'rgba(196,202,204,.55)'); hg.addColorStop(1, 'rgba(196,202,204,0)'); g.fillStyle = hg; g.fillRect(-4, hor - 6, W + 8, 46);
     g.restore();
-    deck(); post();
+    drawSnow(); deck(); post();
   }
   function deck() {
     const y0 = H * .85, sh = Math.sin(time * 41) * .6;
@@ -392,23 +408,19 @@
   function post() {
     const vg = g.createRadialGradient(cx, H * .5, Math.min(W, H) * .35, cx, H * .5, Math.max(W, H) * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(34,48,60,.07)'; g.fillRect(0, 0, W, H);
-    g.globalAlpha = .06; g.globalCompositeOperation = 'overlay'; const ox = (Math.random() * 128) | 0, oy = (Math.random() * 128) | 0;
-    for (let x = -ox; x < W; x += 128) for (let y = -oy; y < H; y += 128) g.drawImage(grain, x, y);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     const fade = 1 - time / 2.2; if (fade > 0) { g.fillStyle = `rgba(0,0,0,${fade})`; g.fillRect(0, 0, W, H); }
   }
 
   /* ================= логика ================= */
   function update(dt) {
-    time += dt;
+    time += dt; dtv = dt;
     const tgt = CFG.speedKmh / 3.6 * (1 + .035 * Math.sin(time * .37) + .02 * Math.sin(time * 1.3)) * Math.min(1, Math.pow(time / 9, .8));
     v += (tgt - v) * Math.min(1, dt * .6); pos += v * dt;
     const j = Math.floor(pos / 12.5); if (j !== jointIdx) { jointIdx = j; clack(); }
     ensureGifts(pos + 1500);
     for (const k of chunks.keys()) if (k < Math.floor(pos / 40) - 4) chunks.delete(k);
     while (gifts.length && gifts[0].s < pos - 100) gifts.shift();
-    if (ac) { const f = Math.min(1, v / 11.1); windG.gain.value = muted ? 0 : .05 + .22 * f * f; rumG.gain.value = muted ? 0 : .28 * f; engG.gain.value = muted ? 0 : .05 + .06 * f; }
-    $('#evKmh').textContent = Math.round(v * 3.6); $('#evKm').textContent = (pos / 1000).toFixed(2); $('#evTot').textContent = st.total;
+    $('#evKmh').textContent = Math.round(v * 3.6); $('#evKm').textContent = (pos / 1000).toFixed(2); $('#evTot').textContent = fmt(st.total);
     if (time > 9) $('#evHint').style.opacity = 0;
   }
   /* Если что-то сломалось, причина пишется на экране вместо чёрного экрана */
@@ -416,20 +428,26 @@
   function loop(t) { if (!run) return; try { const dt = Math.max(0, Math.min(.05, (t - last) / 1000 || .016)); last = t; update(dt); render(); } catch (e) { return fail(e); } raf = requestAnimationFrame(loop); }
 
   function collect(gf) {
-    gf.taken = true; st.total += gf.amount; st.found.push({ a: gf.amount, t: Date.now(), km: +(gf.s / 1000).toFixed(2) }); if (st.found.length > 200) st.found.shift(); save();
-    ping(); const t = $('#evToast'); t.innerHTML = '+' + gf.amount + ' ₽<small>квота получена</small>'; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
-    try { if (typeof window.A51Event.onReward === 'function') window.A51Event.onReward(gf.amount, { km: gf.s / 1000, total: st.total }); window.dispatchEvent(new CustomEvent('a51-event-reward', { detail: { amount: gf.amount, total: st.total } })); } catch (e) {}
+    rollDay(); gf.taken = true; const a = Math.min(gf.amount, left()), t = $('#evToast');
+    if (a > 0) {
+      st.total = r1(st.total + a); st.today = r1(st.today + a); st.found.push({ a, t: Date.now(), km: +(gf.s / 1000).toFixed(2) }); if (st.found.length > 200) st.found.shift(); save();
+      ping(); t.innerHTML = '+' + fmt(a) + ' ₽<small>сегодня ' + fmt(st.today) + ' из ' + CFG.dayCap + ' ₽</small>';
+      try { if (typeof window.A51Event.onReward === 'function') window.A51Event.onReward(a, { km: gf.s / 1000, total: st.total, today: st.today }); window.dispatchEvent(new CustomEvent('a51-event-reward', { detail: { amount: a, total: st.total, today: st.today } })); } catch (e) {}
+    } else t.innerHTML = '0 ₽<small>дневной лимит выбран, приходи завтра</small>';
+    t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
   }
   function tap(e) {
     const c = cv(), r = c.getBoundingClientRect(), p = e.touches ? e.touches[0] : e, px = (p.clientX - r.left) * W / r.width, py = (p.clientY - r.top) * H / r.height;
-    for (const gf of gifts) { if (gf.taken || !gf.rect) continue; const [x, y, w, h, d] = gf.rect; if (d > 45) continue; const pad = 26; if (px >= x - pad && px <= x + w + pad && py >= y - pad && py <= y + h + pad) { collect(gf); return; } }
+    for (const gf of gifts) { if (gf.taken || !gf.rect) continue; const [x, y, w, h, d] = gf.rect; if (d > 60) continue; const pad = 34; if (px >= x - pad && px <= x + w + pad && py >= y - pad && py <= y + h + pad) { collect(gf); return; } }
   }
 
   function open() {
     ov.style.display = 'block'; document.body.style.overflow = 'hidden';
     try {
       if (!SP.spruce) buildSprites();
-      resize(); pos = 0; v = 0; time = 0; jointIdx = 0; gifts = []; lastGift = 0; chunks.clear(); ensureGifts(1500);
+      rollDay(); resize(); pos = 0; v = 0; time = 0; jointIdx = 0; gifts = []; lastGift = 0; chunks.clear(); ensureGifts(1500);
+      snow.length = 0; for (let i = 0; i < 130; i++) snow.push(flake(false));
+      $('#evHint').innerHTML = left() > 0 ? HINT : 'Дневной лимит выбран.<br>Подарки вернутся завтра.';
       $('#evHint').style.opacity = 1; audioInit(); run = true; last = performance.now(); raf = requestAnimationFrame(loop);
     } catch (e) { fail(e); }
   }
