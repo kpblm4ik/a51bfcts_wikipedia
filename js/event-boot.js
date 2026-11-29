@@ -11,13 +11,12 @@
     ['let junctions = [], nextJ = 0, jid = 0, headBase = 0, baseSalt = 0, cur = null;', `let junctions = [], nextJ = 0, jid = 0, headBase = 0, baseSalt = 0, cur = null;
   let GW = null, openTok = 0; const seenJ = new Set(), START = [55.7766, 37.6558]; // старт: Площадь трёх вокзалов
   const place = (s, ox) => { if (GW) { const p = GW.P(s, ox); return p && { d: p.d, l: p.l }; } const d = s - pos; return { d, l: latF(pos, d) + ox }; };
-  const stationsIn = (a, b) => GW ? GW.stations.filter(t => t.s > a - 60 && t.s < b + 60).map(t => ({ s0: t.s - 45, s1: t.s + 45, name: t.name, side: t.side })) : [];
+  const stationsIn = (a, b) => { const o = GW ? GW.stations.filter(t => t.s > a - 60 && t.s < b + 60).map(t => ({ s0: t.s - 45, s1: t.s + 45, name: t.name, side: t.side })) : []; for (let k = Math.floor(a / BL); k <= Math.floor(b / BL); k++) { const t = stationOf(k); if (t && t.s1 > a && t.s0 < b && !o.some(r => Math.abs(r.s0 - t.s0) < 400)) o.push(t); } return o.sort((x, y) => x.s0 - y.s0); };
   const gwStep = () => { GW.update(pos); GW.prune(pos - 700); for (const j of GW.juncs) if (j.sem && j.opts.length > 1 && !seenJ.has(j.key) && pos >= j.s - 500 && pos < j.s) { seenJ.add(j.key); showPick(j); } };`],
     ['const head = s => { let h =', 'const head = s => { if (GW) return GW.psi; let h ='],
     ['const latF = (p, d) => { let y =', 'const latF = (p, d) => { if (GW) return GW.lat(d); let y ='],
-    ["if (b > 3 && h > .92 && loc > 150 && loc < 360) return 'station';", "if (!GW && b > 3 && h > .92 && loc > 150 && loc < 360) return 'station';"],
     ['const salOf = s0 => { let sl = baseSalt;', 'const salOf = s0 => { if (GW) return GW.salt(s0); let sl = baseSalt;'],
-    ['function blocked(o) {', 'function blocked(o) { if (GW) { const sp = o.spr || (SP[o.t] && SP[o.t][o.v % SP[o.t].length]); return GW.blocked(o.s, o.ox, sp ? sp.r * o.h / 2 : 1); }'],
+    ['function blocked(o) {', "function blocked(o) { if (GW) { if (o.t === 'pole' || o.t === 'lamp') return o.s < 0 || o.s > GW.len; const sp = o.spr || (SP[o.t] && SP[o.t][o.v % SP[o.t].length]); return GW.blocked(o.s, o.ox, sp ? sp.r * o.h / 2 : 1); }"],
     ['j.dir = d; j.salt = d ?', 'if (GW) { if (!GW.choose(j, d)) return; cur = GW.juncs.find(x => x.key === j.key) || null; } else j.dir = d; if (!GW) j.salt = d ?'],
     ['const chunk = i => { let c = chunks.get(i);', 'const chunk = i => { if (GW && (i + 1) * 40 + 80 > GW.len) return genChunk(i); let c = chunks.get(i);'],
     ["const stn = stationOf(b); if (stn) { const mid = (stn.s0 + stn.s1) / 2; if (mid >= s0 && mid < s0 + 40) add('station', mid, 12 + station(stn.name).r * 3.5, 7, 0, station(stn.name)); }",
