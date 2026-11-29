@@ -1,10 +1,12 @@
-/* Загрузчик ивента «Деньги с неба»: подключает настоящие рельсы (event-gis.js) и ориентиры (event-landmarks.js) к event.js, не меняя сам event.js.
+/* Загрузчик ивента «Деньги с неба»: подключает настоящие рельсы (event-gis.js), ориентиры (event-landmarks.js) и железную дорогу с контактной сетью,
+   станциями, эстакадами и улучшениями (event-rail.js) к event.js, не меняя сам event.js.
    Берёт текст event.js, точечно подменяет несколько мест и запускает. Если хоть одно место не нашлось
    (event.js правили) или правка даёт синтаксическую ошибку, запускается обычный event.js без изменений.
+   Правки event-rail.js (массив PR) применяются отдельно: если они не легли или event-rail.js не загрузился, ивент едет как раньше, только без контактной сети.
    Когда правки перенесём в event.js напрямую, этот файл можно удалить, а в _layouts/default.html вернуть event.js. */
 (function () {
   var me = document.currentScript, src = me && me.src ? me.src : '', q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '', dir = src.replace(/event-boot\.js.*$/, '');
-  var coreUrl = dir + 'event.js' + q, gisUrl = dir + 'event-gis.js' + q, lmUrl = dir + 'event-landmarks.js' + q;
+  var coreUrl = dir + 'event.js' + q, gisUrl = dir + 'event-gis.js' + q, lmUrl = dir + 'event-landmarks.js' + q, railUrl = dir + 'event-rail.js' + q;
 
   var P = [
     ['const KEY = \'a51-evt-rain\';', 'const KEY = \'a51-evt-rain\'; const GIS_SRC = ' + JSON.stringify(gisUrl) + '; const LM_SRC = ' + JSON.stringify(lmUrl) + ';'],
@@ -84,13 +86,52 @@
   function openCore() {`]
   ];
 
+  /* Правки под event-rail.js (контактная сеть, станции, эстакады, улучшения). Идут после основных: часть якорей — уже подменённый текст. */
+  var PR = [
+    // ядро наружу: счёт, сохранение, форматирование (для магазина улучшений)
+    ['const left = () => Math.max(0, r1(CFG.dayCap - st.today));', 'window.A51Core = { st, save, r1, fmt }; const left = () => Math.max(0, r1(CFG.dayCap - st.today));'],
+    // кадр камеры для event-rail: путь, станции, холст
+    ['let gifts = [], lastGift = 0;', `let gifts = [], lastGift = 0;
+  const RL = window.A51Rail || null;
+  const RLE = { get GW() { return GW; }, get g() { return g; }, get F() { return F; }, get cx() { return cx; }, get hor() { return hor; }, get camH() { return CFG.camH; }, get pos() { return pos; }, place, lat: d => GW.lat(d), stations: () => stationsIn(pos - 60, pos + 620) };`],
+    // скорость: токоприёмник и электромотор
+    ['const tgt = CFG.speedKmh / 3.6 *', 'const tgt = (RL ? RL.kmh() : CFG.speedKmh) / 3.6 *'],
+    // плавный разгон и торможение; ход, заряд и род тока считает event-rail
+    ['v += (tgt - v) * Math.min(1, dt * .6); if (GW && GW.waiting)', 'v += (tgt - v) * Math.min(1, dt * (RL ? RL.rate(tgt - v) : .6)); if (GW && GW.waiting)'],
+    ['pos += v * dt;', 'pos += v * dt; if (RL) RL.tick(dt, v, pos);'],
+    // под эстакадой деревья и дома не ставим
+    ['function blocked(o) { if (GW) {', 'function blocked(o) { if (RL && RL.reserved(o)) return true; if (GW) {'],
+    // путь с насыпью, шпалами и рельсами рисуем поверх земли, до предметов
+    ['for (const gf of gifts) gf.rect = null;', 'for (const gf of gifts) gf.rect = null;\n    if (RL && GW) RL.tracks(RLE);'],
+    // старая плоская платформа и спрайт станции не нужны, когда рисуются станции из event-rail
+    ['stationOf(b); if (!stn) continue; const sd = stn.side || 1;', 'stationOf(b); if (!stn) continue; if (RL && RL.ok()) continue; const sd = stn.side || 1;'],
+    // станции, эстакады и опоры контактной сети добавляются в общий список предметов
+    ['if (GW) lmItems(items);', 'if (GW) lmItems(items);\n    if (RL && GW) RL.items(items, RLE);'],
+    ['const o = it.o, d = it.d, sc = F / d, spr = o.spr || SP[o.t][o.v % SP[o.t].length]; if (!spr) continue;',
+     "const o = it.o, d = it.d, sc = F / d; if (o.mesh) { if (RL) RL.draw(it, RLE); continue; } if (o.t === 'station' && RL && RL.ok()) continue; const spr = o.spr || SP[o.t][o.v % SP[o.t].length]; if (!spr) continue;"],
+    // при открытии ивента event-rail получает окно и кадр камеры
+    ['await lmP; LMS = window.A51Landmarks || null;', 'await lmP; LMS = window.A51Landmarks || null; if (RL) { try { RL.open(ov); RL.E = RLE; } catch (e) { console.warn(\'A51Rail:\', e); } }']
+  ];
+
   function plain() { var s = document.createElement('script'); s.src = coreUrl; document.head.appendChild(s); }
-  fetch(coreUrl).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (code) {
-    P.forEach(function (p) {
+  function loadRail() {
+    return new Promise(function (ok) {
+      if (window.A51Rail) return ok(true);
+      var s = document.createElement('script'); s.src = railUrl; s.onload = function () { ok(!!window.A51Rail); }; s.onerror = function () { ok(false); }; document.head.appendChild(s);
+    });
+  }
+  function apply(code, list) {
+    list.forEach(function (p) {
       if (code.indexOf(p[0]) < 0) throw new Error('не нашлось место для правки: ' + p[0].slice(0, 50));
       code = code.replace(p[0], function () { return p[1]; });
     });
     new Function(code); // только проверка синтаксиса, ничего не запускает
-    var s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=event-patched.js'; document.head.appendChild(s);
+    return code;
+  }
+  function run(code) { var s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=event-patched.js'; document.head.appendChild(s); }
+  Promise.all([fetch(coreUrl).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }), loadRail()]).then(function (res) {
+    var code = res[0], rail = res[1], base = apply(code, P);
+    if (rail) { try { run(apply(base, PR)); return; } catch (e) { console.warn('event-boot: без контактной сети —', e && e.message || e); } }
+    run(base);
   }).catch(function (e) { console.warn('event-boot: запускаю обычный event.js —', e && e.message || e); plain(); });
 })();
