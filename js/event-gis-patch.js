@@ -33,6 +33,9 @@
     ['[timeout:60]', '[timeout:25]'],
     ["'v1:'", "'v3:'"],
     ['extend(1500); if (cs[cs.length - 1] >= 1500 || !wait) break;', 'extend(700); if (cs[cs.length - 1] >= 700 || !wait) break;'],
+    // три плитки одновременно вместо двух, и догружаем окрестность только в радиусе 1600 м от конца маршрута (было 2400 м): нужная плитка не стоит в очереди за ненужными
+    ['while (this.act >= 2) await sleep(150);', 'while (this.act >= 3) await sleep(100);'],
+    ['G.around(X[X.length - 1], Y[Y.length - 1], 2400)', 'G.around(X[X.length - 1], Y[Y.length - 1], 1600)'],
     ["['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter']",
      "['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.osm.jp/api/interpreter']"],
     ['async overpass(q) {', RACE]
