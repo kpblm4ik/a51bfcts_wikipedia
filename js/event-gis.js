@@ -5,7 +5,8 @@
 (function (root) {
   'use strict';
   const DS = 4, CELL = 100, TILE = 4400, NEED = 2500, MAXTURN = 70 * Math.PI / 180, D2R = Math.PI / 180;
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  // Серверы Overpass в порядке попыток: сначала российские (VK Maps и openstreetmap.ru), потом мировые
+  const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'];
   const norm = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   const brg = (ax, ay, bx, by) => Math.atan2(bx - ax, by - ay);
   const cellKey = (ix, iy) => ix * 100003 + iy;
