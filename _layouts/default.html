@@ -73,6 +73,7 @@
 {% include tapi-banner.html %}
 {% include split-view.html %}
 {% unless svc_pages contains page.url %}<!-- Ивент «Деньги падают с неба»: кнопка в правом верхнем углу. event-boot.js подключает настоящие рельсы (event-gis.js) к js/event.js -->
+<script src="{{ '/js/event-gis-patch.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
 <script src="{{ '/js/event-boot.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% endunless %}
 </body>
 </html>
