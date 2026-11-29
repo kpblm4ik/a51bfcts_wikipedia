@@ -1,15 +1,15 @@
-/* Загрузчик ивента «Деньги с неба»: подключает настоящие рельсы (event-gis.js) к event.js, не меняя сам event.js.
+/* Загрузчик ивента «Деньги с неба»: подключает настоящие рельсы (event-gis.js) и ориентиры (event-landmarks.js) к event.js, не меняя сам event.js.
    Берёт текст event.js, точечно подменяет несколько мест и запускает. Если хоть одно место не нашлось
    (event.js правили) или правка даёт синтаксическую ошибку, запускается обычный event.js без изменений.
    Когда правки перенесём в event.js напрямую, этот файл можно удалить, а в _layouts/default.html вернуть event.js. */
 (function () {
   var me = document.currentScript, src = me && me.src ? me.src : '', q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '', dir = src.replace(/event-boot\.js.*$/, '');
-  var coreUrl = dir + 'event.js' + q, gisUrl = dir + 'event-gis.js' + q;
+  var coreUrl = dir + 'event.js' + q, gisUrl = dir + 'event-gis.js' + q, lmUrl = dir + 'event-landmarks.js' + q;
 
   var P = [
-    ['const KEY = \'a51-evt-rain\';', 'const KEY = \'a51-evt-rain\'; const GIS_SRC = ' + JSON.stringify(gisUrl) + ';'],
+    ['const KEY = \'a51-evt-rain\';', 'const KEY = \'a51-evt-rain\'; const GIS_SRC = ' + JSON.stringify(gisUrl) + '; const LM_SRC = ' + JSON.stringify(lmUrl) + ';'],
     ['let junctions = [], nextJ = 0, jid = 0, headBase = 0, baseSalt = 0, cur = null;', `let junctions = [], nextJ = 0, jid = 0, headBase = 0, baseSalt = 0, cur = null;
-  let GW = null, openTok = 0; const seenJ = new Set(), START = [55.7766, 37.6558]; // старт: Площадь трёх вокзалов
+  let GW = null, openTok = 0, LMS = null; const seenJ = new Set(), lmCache = {}, START = [55.7766, 37.6558]; // старт: Площадь трёх вокзалов
   const place = (s, ox) => { if (GW) { const p = GW.P(s, ox); return p && { d: p.d, l: p.l }; } const d = s - pos; return { d, l: latF(pos, d) + ox }; };
   const stationsIn = (a, b) => GW ? GW.stations.filter(t => t.s > a - 60 && t.s < b + 60).map(t => ({ s0: t.s - 45, s1: t.s + 45, name: t.name, side: t.side })) : [];
   const gwStep = () => {
@@ -18,6 +18,23 @@
     const el = $('#evStn'); if (!el) return;
     const t = GW.stations.find(t => t.s > pos - 40), dd = t ? t.s - pos : 0;
     el.textContent = GW.waiting && GW.len - pos < 250 ? '⏳ Подгружаю карту…' : t ? '🚉 ' + t.name + (dd > 40 ? ' · ' + (dd > 950 ? (dd / 1000).toFixed(1) + ' км' : Math.round(dd / 10) * 10 + ' м') : '') : '';
+  };
+  /* известные ориентиры: ставим по настоящим координатам как плоские силуэты, видны издалека */
+  const lmItems = items => {
+    if (!LMS || !GW) return;
+    const gx = GW.px, gy = GW.py, th = GW.psi;
+    for (const L of LMS.list) {
+      if (L.x === undefined) { const p = GW.graph.xy(L.lat, L.lon); L.x = p[0]; L.y = p[1]; }
+      const dx = L.x - gx, dy = L.y - gy, dist = Math.hypot(dx, dy); if (dist > 14000 || dist < 90) continue;
+      let a = Math.atan2(dx, dy) - th; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+      const fd = dist * Math.cos(a); if (fd < 40 || Math.abs(a) > 1.2) continue;
+      const spr = lmCache[L.k] || (lmCache[L.k] = LMS.sprite(L, mk, reg));
+      items.push({ o: { t: 'lm', lm: L.name, spr, h: L.h, ox: 0, v: 0 }, d: fd, l: dist * Math.sin(a) });
+    }
+  };
+  const lmLabel = (o, x, y, hp, d) => {
+    if (hp < 18 || x < 20 || x > W - 20 || d > 9000) return;
+    const yy = Math.max(16, y - 6); g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(o.lm, x, yy); g.fillStyle = '#fff'; g.fillText(o.lm, x, yy);
   };`],
     ['const head = s => { let h =', 'const head = s => { if (GW) return GW.psi; let h ='],
     ['const latF = (p, d) => { let y =', 'const latF = (p, d) => { if (GW) return GW.lat(d); let y ='],
@@ -41,8 +58,10 @@
      "{ const q = gf.taken ? null : place(gf.s, gf.ox); if (q && q.d > .8 && q.d < 1100) items.push({ o: { t: 'gift', ox: gf.ox, h: 1.1, v: 0, gf }, d: q.d, l: q.l }); }"],
     ["for (const j of junctions) for (const sd of j.opts) if (sd) { const d = j.s - 500 - pos; if (d > .8 && d < 560) items.push({ o: { t: sd < 0 ? 'semL' : 'semR', ox: sd * 3.2, h: 8, v: 0 }, d }); }",
      "for (const j of (GW ? GW.juncs : junctions)) for (const sd of j.opts) if (sd && (!GW || j.sem)) { const q = place(j.s - 500, sd * 3.2); if (q && q.d > .8 && q.d < 560) items.push({ o: { t: sd < 0 ? 'semL' : 'semR', ox: sd * 3.2, h: 8, v: 0 }, d: q.d, l: q.l }); }"],
+    ['items.sort((a, b) => b.d - a.d);', 'if (GW) lmItems(items);\n    items.sort((a, b) => b.d - a.d);'],
     ['const sx = cx + (latF(pos, d) + o.ox) * sc, sy = hor + camH * sc;', 'const sx = cx + it.l * sc, sy = hor + camH * sc;'],
-    // притормаживаем только у самого края загруженной карты (раньше скорость падала до ~10 км/ч за 150 м): v не больше room/8 м/с, у края 0
+    ['const fa = (1 - Math.exp(-d / 380)) * (spr.fog === undefined ? .95 : spr.fog);', 'if (o.lm) lmLabel(o, sx, sy - hp, hp, d); const fa = (1 - Math.exp(-d / 380)) * (spr.fog === undefined ? .95 : spr.fog);'],
+    // притормаживаем только у самого края загруженной карты: v не больше room/8 м/с, у края 0
     ['v += (tgt - v) * Math.min(1, dt * .6); pos += v * dt;', 'v += (tgt - v) * Math.min(1, dt * .6); if (GW && GW.waiting) { const room = GW.len - pos - 30; if (room < 150) v = Math.min(v, Math.max(0, room / 8)); } pos += v * dt;'],
     ['ensureGifts(pos + 1500); ensureJunctions(pos + 1700);', 'ensureGifts(pos + 1500); if (GW) gwStep(); else ensureJunctions(pos + 1700);'],
     ['ensureGifts(1500); ensureJunctions(1700);', 'ensureGifts(1500); if (!GW) ensureJunctions(1700);'],
@@ -52,10 +71,12 @@
     ov.style.display = 'block'; document.body.style.overflow = 'hidden';
     if (!$('#evStn')) $('.hud').insertAdjacentHTML('beforeend', '<br><span id="evStn"></span>'); $('#evStn').textContent = '';
     $('#evHint').textContent = 'Загружаю настоящие рельсы…'; $('#evHint').style.opacity = 1;
+    const lmP = new Promise(ok => { if (window.A51Landmarks) return ok(); const s = document.createElement('script'); s.src = LM_SRC; s.onload = s.onerror = ok; document.head.appendChild(s); });
     try {
       await new Promise(ok => { if (window.A51Gis) return ok(); const s = document.createElement('script'); s.src = GIS_SRC; s.onload = s.onerror = ok; document.head.appendChild(s); });
       if (window.A51Gis) GW = await Promise.race([window.A51Gis.create({ start: START, onStatus: m => { if (tok === openTok) $('#evHint').textContent = m; } }), new Promise((_, no) => setTimeout(() => no(new Error('таймаут')), 45000))]);
     } catch (e) { GW = null; console.warn('A51Gis:', e); }
+    await lmP; LMS = window.A51Landmarks || null;
     if (tok !== openTok) return;
     openCore();
     if (!GW && run) $('#evHint').innerHTML = 'Настоящие рельсы не загрузились, едем по вымышленной дороге.<br>' + $('#evHint').innerHTML;
