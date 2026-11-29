@@ -36,6 +36,8 @@
     // три плитки одновременно вместо двух, и догружаем окрестность только в радиусе 1600 м от конца маршрута (было 2400 м): нужная плитка не стоит в очереди за ненужными
     ['while (this.act >= 2) await sleep(150);', 'while (this.act >= 3) await sleep(100);'],
     ['G.around(X[X.length - 1], Y[Y.length - 1], 2400)', 'G.around(X[X.length - 1], Y[Y.length - 1], 1600)'],
+    // положение камеры наружу: по нему event-boot ставит известные ориентиры
+    ['get psi() { return psi; },', 'get psi() { return psi; }, get px() { return Px; }, get py() { return Py; },'],
     ["['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter']",
      "['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.osm.jp/api/interpreter']"],
     ['async overpass(q) {', RACE]
