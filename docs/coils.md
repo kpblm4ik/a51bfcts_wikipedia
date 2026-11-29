@@ -60,8 +60,8 @@ custom_css: /css/main.css
     <h3>Песочная катушка</h3>
   </a>
 
-  <a href="Verylargecoil.html" class="item-card">
-    <img loading="lazy" decoding="async" src="/a51bfcts_wikipedia/images/covers/Verylargecoil.svg" alt="Очень большая катушка">
+  <a href="bigfusioncoil.html" class="item-card">
+    <img loading="lazy" decoding="async" src="/a51bfcts_wikipedia/images/covers/bigfusioncoil.svg" alt="Очень большая катушка">
     <h3>Очень большая катушка</h3>
   </a>
 </div>

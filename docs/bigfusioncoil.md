@@ -1,14 +1,14 @@
 ---
 layout: default
 custom_css: /css/main.css
-permalink: /Verylargecoil.html
+permalink: /bigfusioncoil.html
 title: Большая катушка слияния — a51bfcts Вики
 ---
 
 # Большая катушка слияния
 
 <div class="item-card">
-<img src="/a51bfcts_wikipedia/images/Verylargecoil.avif" alt="Очень большая катушка">
+<img src="/a51bfcts_wikipedia/images/bigfusioncoil.avif" alt="Очень большая катушка">
 </div>
 
 ***Описание*** *- Оно было слишком большим для твоих рук, поэтому ты надел его на себя.*
