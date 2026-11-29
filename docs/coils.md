@@ -64,6 +64,11 @@ custom_css: /css/main.css
     <img loading="lazy" decoding="async" src="/a51bfcts_wikipedia/images/covers/bigfusioncoil.svg" alt="Очень большая катушка">
     <h3>Очень большая катушка</h3>
   </a>
+
+  <a href="Windowcoil.html" class="item-card">
+    <img loading="lazy" decoding="async" src="/a51bfcts_wikipedia/images/covers/Windowcoil.svg" alt="Катушка винды">
+    <h3>Катушка винды</h3>
+  </a>
 </div>
 
 <br>
