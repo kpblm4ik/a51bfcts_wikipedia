@@ -3,8 +3,7 @@
    (event.js правили) или правка даёт синтаксическую ошибку, запускается обычный event.js без изменений.
    Когда правки перенесём в event.js напрямую, этот файл можно удалить, а в _layouts/default.html вернуть event.js. */
 (function () {
-  var me = document.currentScript, src = me && me.src ? me.src : '';
-  var q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '', dir = src.replace(/event-boot\.js.*$/, '');
+  var me = document.currentScript, src = me && me.src ? me.src : '', q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '', dir = src.replace(/event-boot\.js.*$/, '');
   var coreUrl = dir + 'event.js' + q, gisUrl = dir + 'event-gis.js' + q;
 
   var P = [
@@ -13,7 +12,13 @@
   let GW = null, openTok = 0; const seenJ = new Set(), START = [55.7766, 37.6558]; // старт: Площадь трёх вокзалов
   const place = (s, ox) => { if (GW) { const p = GW.P(s, ox); return p && { d: p.d, l: p.l }; } const d = s - pos; return { d, l: latF(pos, d) + ox }; };
   const stationsIn = (a, b) => GW ? GW.stations.filter(t => t.s > a - 60 && t.s < b + 60).map(t => ({ s0: t.s - 45, s1: t.s + 45, name: t.name, side: t.side })) : [];
-  const gwStep = () => { GW.update(pos); GW.prune(pos - 700); for (const j of GW.juncs) if (j.sem && j.opts.length > 1 && !seenJ.has(j.key) && pos >= j.s - 500 && pos < j.s) { seenJ.add(j.key); showPick(j); } };`],
+  const gwStep = () => {
+    GW.update(pos); GW.prune(pos - 700);
+    for (const j of GW.juncs) if (j.sem && j.opts.length > 1 && !seenJ.has(j.key) && pos >= j.s - 500 && pos < j.s) { seenJ.add(j.key); showPick(j); }
+    const el = $('#evStn'); if (!el) return;
+    const t = GW.stations.find(t => t.s > pos - 40), dd = t ? t.s - pos : 0;
+    el.textContent = GW.waiting && GW.len - pos < 250 ? '⏳ Подгружаю карту…' : t ? '🚉 ' + t.name + (dd > 40 ? ' · ' + (dd > 950 ? (dd / 1000).toFixed(1) + ' км' : Math.round(dd / 10) * 10 + ' м') : '') : '';
+  };`],
     ['const head = s => { let h =', 'const head = s => { if (GW) return GW.psi; let h ='],
     ['const latF = (p, d) => { let y =', 'const latF = (p, d) => { if (GW) return GW.lat(d); let y ='],
     ["if (b > 3 && h > .92 && loc > 150 && loc < 360) return 'station';", "if (!GW && b > 3 && h > .92 && loc > 150 && loc < 360) return 'station';"],
@@ -37,13 +42,15 @@
     ["for (const j of junctions) for (const sd of j.opts) if (sd) { const d = j.s - 500 - pos; if (d > .8 && d < 560) items.push({ o: { t: sd < 0 ? 'semL' : 'semR', ox: sd * 3.2, h: 8, v: 0 }, d }); }",
      "for (const j of (GW ? GW.juncs : junctions)) for (const sd of j.opts) if (sd && (!GW || j.sem)) { const q = place(j.s - 500, sd * 3.2); if (q && q.d > .8 && q.d < 560) items.push({ o: { t: sd < 0 ? 'semL' : 'semR', ox: sd * 3.2, h: 8, v: 0 }, d: q.d, l: q.l }); }"],
     ['const sx = cx + (latF(pos, d) + o.ox) * sc, sy = hor + camH * sc;', 'const sx = cx + it.l * sc, sy = hor + camH * sc;'],
-    ['v += (tgt - v) * Math.min(1, dt * .6); pos += v * dt;', 'v += (tgt - v) * Math.min(1, dt * .6); if (GW && GW.waiting && pos > GW.len - 150) v *= Math.max(0, 1 - 2 * dt); pos += v * dt;'],
+    // притормаживаем только у самого края загруженной карты (раньше скорость падала до ~10 км/ч за 150 м): v не больше room/8 м/с, у края 0
+    ['v += (tgt - v) * Math.min(1, dt * .6); pos += v * dt;', 'v += (tgt - v) * Math.min(1, dt * .6); if (GW && GW.waiting) { const room = GW.len - pos - 30; if (room < 150) v = Math.min(v, Math.max(0, room / 8)); } pos += v * dt;'],
     ['ensureGifts(pos + 1500); ensureJunctions(pos + 1700);', 'ensureGifts(pos + 1500); if (GW) gwStep(); else ensureJunctions(pos + 1700);'],
     ['ensureGifts(1500); ensureJunctions(1700);', 'ensureGifts(1500); if (!GW) ensureJunctions(1700);'],
     ['function close() {', 'function close() { openTok++;'],
     ['function open() {', `async function open() {
     const tok = ++openTok; GW = null; seenJ.clear();
     ov.style.display = 'block'; document.body.style.overflow = 'hidden';
+    if (!$('#evStn')) $('.hud').insertAdjacentHTML('beforeend', '<br><span id="evStn"></span>'); $('#evStn').textContent = '';
     $('#evHint').textContent = 'Загружаю настоящие рельсы…'; $('#evHint').style.opacity = 1;
     try {
       await new Promise(ok => { if (window.A51Gis) return ok(); const s = document.createElement('script'); s.src = GIS_SRC; s.onload = s.onerror = ok; document.head.appendChild(s); });
