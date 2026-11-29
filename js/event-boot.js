@@ -1,0 +1,68 @@
+/* Загрузчик ивента «Деньги с неба»: подключает настоящие рельсы (event-gis.js) к event.js, не меняя сам event.js.
+   Берёт текст event.js, точечно подменяет несколько мест и запускает. Если хоть одно место не нашлось
+   (event.js правили) или правка даёт синтаксическую ошибку, запускается обычный event.js без изменений.
+   Когда правки перенесём в event.js напрямую, этот файл можно удалить, а в _layouts/default.html вернуть event.js. */
+(function () {
+  var me = document.currentScript, src = me && me.src ? me.src : '';
+  var q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '', dir = src.replace(/event-boot\.js.*$/, '');
+  var coreUrl = dir + 'event.js' + q, gisUrl = dir + 'event-gis.js' + q;
+
+  var P = [
+    ['const KEY = \'a51-evt-rain\';', 'const KEY = \'a51-evt-rain\'; const GIS_SRC = ' + JSON.stringify(gisUrl) + ';'],
+    ['let junctions = [], nextJ = 0, jid = 0, headBase = 0, baseSalt = 0, cur = null;', `let junctions = [], nextJ = 0, jid = 0, headBase = 0, baseSalt = 0, cur = null;
+  let GW = null, openTok = 0; const seenJ = new Set(), START = [55.7766, 37.6558]; // старт: Площадь трёх вокзалов
+  const place = (s, ox) => { if (GW) { const p = GW.P(s, ox); return p && { d: p.d, l: p.l }; } const d = s - pos; return { d, l: latF(pos, d) + ox }; };
+  const stationsIn = (a, b) => GW ? GW.stations.filter(t => t.s > a - 60 && t.s < b + 60).map(t => ({ s0: t.s - 45, s1: t.s + 45, name: t.name, side: t.side })) : [];
+  const gwStep = () => { GW.update(pos); GW.prune(pos - 700); for (const j of GW.juncs) if (j.sem && j.opts.length > 1 && !seenJ.has(j.key) && pos >= j.s - 500 && pos < j.s) { seenJ.add(j.key); showPick(j); } };`],
+    ['const head = s => { let h =', 'const head = s => { if (GW) return GW.psi; let h ='],
+    ['const latF = (p, d) => { let y =', 'const latF = (p, d) => { if (GW) return GW.lat(d); let y ='],
+    ["if (b > 3 && h > .92 && loc > 150 && loc < 360) return 'station';", "if (!GW && b > 3 && h > .92 && loc > 150 && loc < 360) return 'station';"],
+    ['const salOf = s0 => { let sl = baseSalt;', 'const salOf = s0 => { if (GW) return GW.salt(s0); let sl = baseSalt;'],
+    ['function blocked(o) {', 'function blocked(o) { if (GW) { const sp = o.spr || (SP[o.t] && SP[o.t][o.v % SP[o.t].length]); return GW.blocked(o.s, o.ox, sp ? sp.r * o.h / 2 : 1); }'],
+    ['j.dir = d; j.salt = d ?', 'if (GW) { if (!GW.choose(j, d)) return; cur = GW.juncs.find(x => x.key === j.key) || null; } else j.dir = d; if (!GW) j.salt = d ?'],
+    ['const chunk = i => { let c = chunks.get(i);', 'const chunk = i => { if (GW && (i + 1) * 40 + 80 > GW.len) return genChunk(i); let c = chunks.get(i);'],
+    ["const stn = stationOf(b); if (stn) { const mid = (stn.s0 + stn.s1) / 2; if (mid >= s0 && mid < s0 + 40) add('station', mid, 12 + station(stn.name).r * 3.5, 7, 0, station(stn.name)); }",
+     "const sl = GW ? (b === Math.floor(s0 / BL) ? stationsIn(s0 - 40, s0 + 40) : []) : [stationOf(b)]; for (const stn of sl) if (stn) { const mid = (stn.s0 + stn.s1) / 2; if (mid >= s0 && mid < s0 + 40) add('station', mid, (stn.side || 1) * (12 + station(stn.name).r * 3.5), 7, 0, station(stn.name)); }"],
+    ['const camH = CFG.camH, ph = (pos % 12.5) / Math.max(v, 1);', 'if (GW) GW.cam(pos, { H, hor, camH: CFG.camH, F });\n    const camH = CFG.camH, ph = (pos % 12.5) / Math.max(v, 1);'],
+    ['for (const j of junctions) { //', `if (GW) { const rw = GW.rows[y]; if (rw) for (let k = 0; k < rw.length; k++) { const xc = cx + rw[k] * sc; if (xc + 2 * sc < -4 || xc - 2 * sc > W + 4) continue; g.fillStyle = bp; g.fillRect(xc - 1.9 * sc, y, 3.8 * sc, 1); rail(xc, y, sc); } }
+      for (const j of junctions) { //`],
+    ['const stn = stationOf(b); if (!stn) continue; const d1 = Math.max(2.5, stn.s0 - pos), d2 = Math.min(520, stn.s1 - pos); if (d2 <= d1) continue;',
+     'const stn = GW ? stationsIn(pos - 60, pos + 520)[b - Math.floor(pos / BL) + 1] : stationOf(b); if (!stn) continue; const sd = stn.side || 1; const d1 = Math.max(2.5, stn.s0 - pos), d2 = Math.min(520, stn.s1 - pos); if (d2 <= d1) continue;'],
+    ['const a = proj(d1, 1.75, 0), bb = proj(d2, 1.75, 0), c = proj(d2, 1.75, 1), dd = proj(d1, 1.75, 1), e = proj(d2, 5.2, 1), f = proj(d1, 5.2, 1);',
+     'const a = proj(d1, sd * 1.75, 0), bb = proj(d2, sd * 1.75, 0), c = proj(d2, sd * 1.75, 1), dd = proj(d1, sd * 1.75, 1), e = proj(d2, sd * 5.2, 1), f = proj(d1, sd * 5.2, 1);'],
+    ['const l1 = proj(d1, 2.05, 1), l2 = proj(d2, 2.05, 1);', 'const l1 = proj(d1, sd * 2.05, 1), l2 = proj(d2, sd * 2.05, 1);'],
+    ['{ const d = o.s - pos; if (d > .8 && d < 520) items.push({ o, d }); }', '{ const q = place(o.s, o.ox); if (q && q.d > .8 && q.d < 520) items.push({ o, d: q.d, l: q.l }); }'],
+    ["{ const d = gf.s - pos; if (!gf.taken && d > .8 && d < 1100) items.push({ o: { t: 'gift', ox: gf.ox, h: 1.1, v: 0, gf }, d }); }",
+     "{ const q = gf.taken ? null : place(gf.s, gf.ox); if (q && q.d > .8 && q.d < 1100) items.push({ o: { t: 'gift', ox: gf.ox, h: 1.1, v: 0, gf }, d: q.d, l: q.l }); }"],
+    ["for (const j of junctions) for (const sd of j.opts) if (sd) { const d = j.s - 500 - pos; if (d > .8 && d < 560) items.push({ o: { t: sd < 0 ? 'semL' : 'semR', ox: sd * 3.2, h: 8, v: 0 }, d }); }",
+     "for (const j of (GW ? GW.juncs : junctions)) for (const sd of j.opts) if (sd && (!GW || j.sem)) { const q = place(j.s - 500, sd * 3.2); if (q && q.d > .8 && q.d < 560) items.push({ o: { t: sd < 0 ? 'semL' : 'semR', ox: sd * 3.2, h: 8, v: 0 }, d: q.d, l: q.l }); }"],
+    ['const sx = cx + (latF(pos, d) + o.ox) * sc, sy = hor + camH * sc;', 'const sx = cx + it.l * sc, sy = hor + camH * sc;'],
+    ['v += (tgt - v) * Math.min(1, dt * .6); pos += v * dt;', 'v += (tgt - v) * Math.min(1, dt * .6); if (GW && GW.waiting && pos > GW.len - 150) v *= Math.max(0, 1 - 2 * dt); pos += v * dt;'],
+    ['ensureGifts(pos + 1500); ensureJunctions(pos + 1700);', 'ensureGifts(pos + 1500); if (GW) gwStep(); else ensureJunctions(pos + 1700);'],
+    ['ensureGifts(1500); ensureJunctions(1700);', 'ensureGifts(1500); if (!GW) ensureJunctions(1700);'],
+    ['function close() {', 'function close() { openTok++;'],
+    ['function open() {', `async function open() {
+    const tok = ++openTok; GW = null; seenJ.clear();
+    ov.style.display = 'block'; document.body.style.overflow = 'hidden';
+    $('#evHint').textContent = 'Загружаю настоящие рельсы…'; $('#evHint').style.opacity = 1;
+    try {
+      await new Promise(ok => { if (window.A51Gis) return ok(); const s = document.createElement('script'); s.src = GIS_SRC; s.onload = s.onerror = ok; document.head.appendChild(s); });
+      if (window.A51Gis) GW = await Promise.race([window.A51Gis.create({ start: START, onStatus: m => { if (tok === openTok) $('#evHint').textContent = m; } }), new Promise((_, no) => setTimeout(() => no(new Error('таймаут')), 45000))]);
+    } catch (e) { GW = null; console.warn('A51Gis:', e); }
+    if (tok !== openTok) return;
+    openCore();
+    if (!GW && run) $('#evHint').innerHTML = 'Настоящие рельсы не загрузились, едем по вымышленной дороге.<br>' + $('#evHint').innerHTML;
+  }
+  function openCore() {`]
+  ];
+
+  function plain() { var s = document.createElement('script'); s.src = coreUrl; document.head.appendChild(s); }
+  fetch(coreUrl).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (code) {
+    P.forEach(function (p) {
+      if (code.indexOf(p[0]) < 0) throw new Error('не нашлось место для правки: ' + p[0].slice(0, 50));
+      code = code.replace(p[0], function () { return p[1]; });
+    });
+    new Function(code); // только проверка синтаксиса, ничего не запускает
+    var s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=event-patched.js'; document.head.appendChild(s);
+  }).catch(function (e) { console.warn('event-boot: запускаю обычный event.js —', e && e.message || e); plain(); });
+})();
