@@ -1,9 +1,44 @@
-/* Ускорение загрузки рельсов без правки event-gis.js: маленькие плитки (как небольшая область в freegis/traffic.html), запрос GET,
-   гонка серверов Overpass (если сервер молчит или отвечает 504, через 5 с параллельно пробуем следующий, побеждает первый ответивший),
-   старт уже после 700 м пути, статус ошибок в подсказке. Если место правки не нашлось, пропускается. */
+/* Правки на лету без переписывания файлов.
+   event-gis.js: маленькие плитки, запрос GET, гонка серверов Overpass, старт после 700 м, статус ошибок, сглаживание поворотов пути.
+   event-rail.js: провода висят между опорами, опоры не дёргаются, подключение event-geo.js (здания, леса, вода, подарки).
+   event-rail.js и event-geo.js грузятся здесь синхронно, чтобы event-boot.js увидел уже готовый window.A51Rail. Если место правки не нашлось, оно пропускается. */
 (function () {
   var me = document.currentScript, src = me && me.src || '', q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '';
   var dir = src.replace(/event-gis-patch\.js.*$/, '');
+  function sget(u) { try { var x = new XMLHttpRequest(); x.open('GET', u, false); x.send(); return x.status === 200 ? x.responseText : null; } catch (e) { return null; } }
+  function inject(code, name) { var s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=' + name; document.head.appendChild(s); }
+  function patch(code, list, tag) {
+    var out = code;
+    list.forEach(function (p) { if (out.indexOf(p[0]) >= 0) out = out.replace(p[0], function () { return p[1]; }); else console.warn(tag + ': не нашлось', p[0].slice(0, 40)); });
+    try { new Function(out); return out; } catch (e) { console.warn(tag + ': правки не легли, остаётся исходный файл', e && e.message); return code; }
+  }
+
+  /* ---- event-geo.js + event-rail.js (синхронно, до event-boot.js) ---- */
+  var RP = [
+    // опоры не дёргаются: соседние пути у опоры считаются один раз и запоминаются
+    ['const rels = s < E.pos - 8 && rec ? rec.rels : relsAt(E, f.d, f.l); behind.set(s, { st, rels });', 'const rels = rec && rec.fix ? rec.rels : relsAt(E, f.d, f.l); behind.set(s, { st, rels, fix: !!(rec && rec.fix) || f.d < 400 });'],
+    // провода не рисуются вплотную к камере (там они дают вертикальную линию по центру экрана) и плавно проявляются
+    ['let a = Ap, b = Bp; if (a[0] < .5 && b[0] < .5) return;', 'const NR = 7; let a = Ap, b = Bp; if (a[0] < NR && b[0] < NR) return;'],
+    ['if (a[0] < .5) { const t = (.5 - a[0]) / (b[0] - a[0]); a = [.5, a[1] + (b[1] - a[1]) * t]; } else if (b[0] < .5) { const t = (.5 - b[0]) / (a[0] - b[0]); b = [.5, b[1] + (a[1] - b[1]) * t]; }',
+     'if (a[0] < NR) { const t = (NR - a[0]) / (b[0] - a[0]); a = [NR, a[1] + (b[1] - a[1]) * t]; } else if (b[0] < NR) { const t = (NR - b[0]) / (a[0] - b[0]); b = [NR, b[1] + (a[1] - b[1]) * t]; }'],
+    ['g.globalAlpha = 1 - fogK(dm) * .85;', 'g.globalAlpha = (1 - fogK(dm) * .85) * clamp((dm - 7) / 22, .2, 1);'],
+    // контактный провод зигзагом пошире
+    ['const xa = r + .22 * odd, xb = r2 - .22 * odd,', 'const xa = r + .4 * odd, xb = r2 - .4 * odd,'],
+    // провод, провисающий между вершинами опор сбоку от пути
+    ['const n2 = m.nx, odd = m.odd ? 1 : -1;', `const n2 = m.nx, odd = m.odd ? 1 : -1;
+    { const xs1 = multi ? Math.max(3.2, m.rels[m.rels.length - 1] + 2.8) : (m.stn ? -m.stn : 1) * 3.3, xs2 = n2.rels.length > 1 && !m.stn ? Math.max(3.2, n2.rels[n2.rels.length - 1] + 2.8) : xs1;
+      wire(g, E, [f.d - xs1 * Math.sin(f.phi), f.l + xs1 * Math.cos(f.phi)], [n2.f.d - xs2 * Math.sin(n2.f.phi), n2.f.l + xs2 * Math.cos(n2.f.phi)], 7.5, 7.5, 1.2, 'rgba(30,30,34,.9)'); }`],
+    // здания и пятна из event-geo.js
+    ["try { if (o.k === 'st') drawStation(g, E, o);", "try { if (o.geo) { if (root.A51Geo) root.A51Geo.draw(it, E); } else if (o.k === 'st') drawStation(g, E, o);"],
+    ['const stn = E.stations(), br = [];', "if (root.A51Geo) { try { root.A51Geo.items(list, E); } catch (e) { console.warn('A51Geo:', e); } } const stn = E.stations(), br = [];"],
+    ['try { const g = E.g; for (const T of sideTracks(E))', "try { const g = E.g; if (root.A51Geo) { try { root.A51Geo.ground(E); } catch (e) { console.warn('A51Geo:', e); } } for (const T of sideTracks(E))"]
+  ];
+  if (!window.A51Rail) {
+    var geo = sget(dir + 'event-geo.js' + q); if (geo) inject(geo, 'event-geo.js');
+    var rail = sget(dir + 'event-rail.js' + q); if (rail) inject(patch(rail, RP, 'event-rail-patch'), 'event-rail.js');
+  }
+
+  /* ---- event-gis.js (подгружается при открытии ивента) ---- */
   var RACE = `async overpass(q) { return this.race(q); }
     race(q) {
       const n0 = this.eps.length, order = []; for (let r = 0; r < 2; r++) for (let i = 0; i < n0; i++) order.push((this.ep + i) % n0);
@@ -33,14 +68,17 @@
     ['[timeout:60]', '[timeout:25]'],
     ["'v1:'", "'v3:'"],
     ['extend(1500); if (cs[cs.length - 1] >= 1500 || !wait) break;', 'extend(700); if (cs[cs.length - 1] >= 700 || !wait) break;'],
-    // три плитки одновременно вместо двух, и догружаем окрестность только в радиусе 1600 м от конца маршрута (было 2400 м): нужная плитка не стоит в очереди за ненужными
+    // три плитки одновременно вместо двух, и догружаем окрестность только в радиусе 1600 м от конца маршрута
     ['while (this.act >= 2) await sleep(150);', 'while (this.act >= 3) await sleep(100);'],
     ['G.around(X[X.length - 1], Y[Y.length - 1], 2400)', 'G.around(X[X.length - 1], Y[Y.length - 1], 1600)'],
-    // положение камеры наружу: по нему event-boot ставит известные ориентиры
+    // положение камеры наружу: по нему event-boot ставит известные ориентиры, event-geo — здания
     ['get psi() { return psi; },', 'get psi() { return psi; }, get px() { return Px; }, get py() { return Py; },'],
     ["['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter']",
      "['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.ru/api/interpreter', 'https://overpass.osm.jp/api/interpreter']"],
-    ['async overpass(q) {', RACE]
+    ['async overpass(q) {', RACE],
+    // сглаживание поворотов: больше проходов по координатам и плавный курс камеры (без резких дёрганий на стыках звеньев)
+    ['for (let pass = 0; pass < 2; pass++) {', 'for (let pass = 0; pass < 10; pass++) {'],
+    ['len = (m - 1) * DS; segSet = new Set(sg); stns = findStations(); ver++;', 'for (let r = 0; r < 3; r++) { const T2 = TH.slice(); for (let i = 0; i < m; i++) { let sm = 0, c = 0; for (let k = Math.max(0, i - 3); k <= Math.min(m - 1, i + 3); k++) { sm += T2[k]; c++; } TH[i] = sm / c; } } len = (m - 1) * DS; segSet = new Set(sg); stns = findStations(); ver++;']
   ];
   fetch(dir + 'event-gis.js' + q).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(function (code) {
     P.forEach(function (p) { if (code.indexOf(p[0]) >= 0) code = code.replace(p[0], function () { return p[1]; }); else console.warn('event-gis-patch: не нашлось', p[0].slice(0, 40)); });
