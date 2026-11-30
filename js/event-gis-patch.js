@@ -1,6 +1,7 @@
 /* Правки на лету без переписывания файлов.
    event-gis.js: маленькие плитки, запрос GET, гонка серверов Overpass, старт после 700 м, статус ошибок, сглаживание поворотов пути.
-   event-rail.js: провода висят между опорами, опоры не дёргаются, подключение event-geo.js (здания, леса, вода, подарки).
+   event-rail.js: провода висят между опорами; опоры и провода не пропадают (состояние запоминается, пробелы в данных закрываются, сеть строится на 1,1 км вперёд),
+   подключение event-geo.js (здания, леса, вода, подарки).
    event-rail.js и event-geo.js грузятся здесь синхронно, чтобы event-boot.js увидел уже готовый window.A51Rail. Если место правки не нашлось, оно пропускается. */
 (function () {
   var me = document.currentScript, src = me && me.src || '', q = src.indexOf('?') >= 0 ? src.slice(src.indexOf('?')) : '';
@@ -15,8 +16,13 @@
 
   /* ---- event-geo.js + event-rail.js (синхронно, до event-boot.js) ---- */
   var RP = [
-    // опоры не дёргаются: соседние пути у опоры считаются один раз и запоминаются
-    ['const rels = s < E.pos - 8 && rec ? rec.rels : relsAt(E, f.d, f.l); behind.set(s, { st, rels });', 'const rels = rec && rec.fix ? rec.rels : relsAt(E, f.d, f.l); behind.set(s, { st, rels, fix: !!(rec && rec.fix) || f.d < 400 });'],
+    // опоры и провода не пропадают: статус контактной сети у опоры определяется один раз и запоминается; пока данные грузятся, сеть продолжается как у предыдущей опоры;
+    // дыра в данных OSM до 150 м закрывается
+    ['let st = statusAt(E, s); const rec = behind.get(s);', 'const rec = behind.get(s); const real = rec && rec.ok ? rec.st : statusAt(E, s); let st = real;'],
+    ['if (st === undefined) { if (!rec) return null; st = rec.st; } else if (!st) { behind.delete(s); return null; }', 'if (st === undefined) { if (rec && rec.st) st = rec.st; else { const pr = behind.get(s - 50); if (!pr || !pr.st) return null; st = pr.st; } } else if (!st) { const pr = behind.get(s - 50); if (pr && pr.st && (pr.fills || 0) < 3) st = pr.st; else { behind.delete(s); return null; } }'],
+    ['const rels = s < E.pos - 8 && rec ? rec.rels : relsAt(E, f.d, f.l); behind.set(s, { st, rels });', 'const rels = rec && rec.fix ? rec.rels : relsAt(E, f.d, f.l); behind.set(s, { st, rels, fix: !!(rec && rec.fix) || f.d < 400, ok: !!(rec && rec.ok) || !!real, fills: real ? 0 : ((behind.get(s - 50) || {}).fills || 0) + 1 });'],
+    // сеть проводов строится заранее на 1100 м вперёд (было 520)
+    ['for (let s = Math.floor(E.pos / 50) * 50 - 50; s < E.pos + 520; s += 50) {', 'for (let s = Math.floor(E.pos / 50) * 50 - 50; s < E.pos + 1100; s += 50) {'],
     // провода не рисуются вплотную к камере (там они дают вертикальную линию по центру экрана) и плавно проявляются
     ['let a = Ap, b = Bp; if (a[0] < .5 && b[0] < .5) return;', 'const NR = 7; let a = Ap, b = Bp; if (a[0] < NR && b[0] < NR) return;'],
     ['if (a[0] < .5) { const t = (.5 - a[0]) / (b[0] - a[0]); a = [.5, a[1] + (b[1] - a[1]) * t]; } else if (b[0] < .5) { const t = (.5 - b[0]) / (a[0] - b[0]); b = [.5, b[1] + (a[1] - b[1]) * t]; }',
@@ -28,10 +34,11 @@
     ['const n2 = m.nx, odd = m.odd ? 1 : -1;', `const n2 = m.nx, odd = m.odd ? 1 : -1;
     { const xs1 = multi ? Math.max(3.2, m.rels[m.rels.length - 1] + 2.8) : (m.stn ? -m.stn : 1) * 3.3, xs2 = n2.rels.length > 1 && !m.stn ? Math.max(3.2, n2.rels[n2.rels.length - 1] + 2.8) : xs1;
       wire(g, E, [f.d - xs1 * Math.sin(f.phi), f.l + xs1 * Math.cos(f.phi)], [n2.f.d - xs2 * Math.sin(n2.f.phi), n2.f.l + xs2 * Math.cos(n2.f.phi)], 7.5, 7.5, 1.2, 'rgba(30,30,34,.9)'); }`],
-    // здания и пятна из event-geo.js
+    // здания, леса и пятна из event-geo.js; случайные деревья и дома event.js отбрасываются
     ["try { if (o.k === 'st') drawStation(g, E, o);", "try { if (o.geo) { if (root.A51Geo) root.A51Geo.draw(it, E); } else if (o.k === 'st') drawStation(g, E, o);"],
     ['const stn = E.stations(), br = [];', "if (root.A51Geo) { try { root.A51Geo.items(list, E); } catch (e) { console.warn('A51Geo:', e); } } const stn = E.stations(), br = [];"],
-    ['try { const g = E.g; for (const T of sideTracks(E))', "try { const g = E.g; if (root.A51Geo) { try { root.A51Geo.ground(E); } catch (e) { console.warn('A51Geo:', e); } } for (const T of sideTracks(E))"]
+    ['try { const g = E.g; for (const T of sideTracks(E))', "try { const g = E.g; if (root.A51Geo) { try { root.A51Geo.ground(E); } catch (e) { console.warn('A51Geo:', e); } } for (const T of sideTracks(E))"],
+    ['function reserved(o) { if (!ok()) return false;', 'function reserved(o) { if (!ok()) return false; if (root.A51Geo && root.A51Geo.drop(o)) return true;']
   ];
   if (!window.A51Rail) {
     var geo = sget(dir + 'event-geo.js' + q); if (geo) inject(geo, 'event-geo.js');
