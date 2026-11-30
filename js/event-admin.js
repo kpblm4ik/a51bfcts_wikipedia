@@ -4,6 +4,7 @@
   if (window.A51Admin) return;
   var D = window.A51Dbg, ov = document.getElementById('a51ev');
   if (!D || !ov) return;
+  var MAXKMH = 10000;
   var C = D.CFG, shown = false, timer = 0, base = C.speedKmh;
   var el = document.createElement('div'); el.id = 'a51adm'; el.style.display = 'none';
   var sty = document.createElement('style');
@@ -19,7 +20,7 @@
   el.innerHTML =
     '<div style="display:flex;justify-content:space-between;align-items:center"><b>&gt;_ Отладка</b><button id="adX">✕</button></div>' +
     '<pre id="adLive"></pre>' +
-    '<div>Скорость, км/ч: <input id="adSp" type="number" min="0" max="400" step="any" value="' + C.speedKmh + '" style="width:64px"> ' + [20, 40, 80, 120, 200, 300].map(function (k) { return '<button data-sp="' + k + '">' + k + '</button>'; }).join('') + '<button data-sp="auto">авто</button></div>' +
+    '<div>Скорость, км/ч: <input id="adSp" type="number" min="0" max="' + MAXKMH + '" step="any" value="' + C.speedKmh + '" style="width:72px"> ' + [20, 40, 80, 120, 200, 300, 1000, 5000, 10000].map(function (k) { return '<button data-sp="' + k + '">' + k + '</button>'; }).join('') + '<button data-sp="auto">авто</button></div>' +
     '<table><tr><th>Сумма</th><th>Вес</th><th>Шанс</th><th>Видно с</th></tr>' + rows + '</table><div id="adAvg"></div>' +
     '<div style="opacity:.7">Вес действует на новые подарки.</div>' +
     '<div>Подарок через 60 м: ' + C.amounts.map(function (a) { return '<button data-gift="' + a[0] + '">' + D.fmt(a[0]) + '</button>'; }).join('') + '</div>' +
@@ -28,7 +29,7 @@
   var $ = function (s) { return el.querySelector(s); };
   function setSpeed(k) {
     if (k === 'auto') { D.spd = null; C.speedKmh = base; $('#adSp').value = base; return; }
-    k = Math.max(0, Math.min(400, k)); D.spd = k; C.speedKmh = k; D.v = k / 3.6; $('#adSp').value = k;
+    k = Math.max(0, Math.min(MAXKMH, k)); D.spd = k; C.speedKmh = k; D.v = k / 3.6; $('#adSp').value = k;
   }
   function spawn(a) {
     var side = Math.random() < .5 ? -1 : 1, gs = D.gifts();
