@@ -1,13 +1,15 @@
 /* A51Geo — здания, леса и водоёмы из OpenStreetMap для ивента «Деньги с неба».
-   Здания — кубики (повёрнутый прямоугольник по контуру + высота из height / building:levels), леса — зёлёные пятна, вода — синие пятна на земле.
-   Подарки: если рядом с дорогой есть лес, ставим их в лес, иначе — у края пути.
-   Подключается через event-rail.js (правки делает event-gis-patch.js): ground() — пятна, items() — здания и подарки, draw() — рисует здание.
-   Если Overpass не отвечает, ивент едет как раньше (без зданий и пятен), подарки — у дороги. */
+   Здания — кубики (повёрнутый прямоугольник по контуру + высота из height / building:levels), вода — синие пятна на земле.
+   Лес: зёленые пятна на земле + плотные деревья (спрайты из event.js) ТОЛЬКО внутри лесных контуров OSM; случайные деревья и дома
+   из event.js отбрасываются (drop). Подарки: в лесу, если он есть рядом с дорогой, иначе — у края пути.
+   Подключается через event-rail.js (правки делает event-gis-patch.js). Если Overpass не отвечает, ивент едет как раньше. */
 (function (root) {
   'use strict';
   if (root.A51Geo) return;
-  const TS = 1000, CELL = 100, HZ = [196, 202, 204];
+  const TS = 1000, CELL = 100, PC = 200, HZ = [196, 202, 204];
   const SKIP = /^(train_station|roof|carport|canopy|service|kiosk|shed|hut|greenhouse|construction)$/;
+  const DROP = new Set(['spruce', 'pine', 'birch', 'bush', 'house', 'block5', 'block9', 'fact', 'chim']);
+  const TT = [['spruce', .70, 8, 19, 4], ['pine', .14, 16, 24, 2], ['birch', .10, 9, 13, 2], ['bush', .06, 1.3, 2.5, 2]];
   const PAL = [[186, 178, 166], [168, 163, 154], [196, 183, 160], [154, 163, 166], [184, 169, 154], [206, 198, 184]];
   const COL = { f: [48, 96, 56], w: [58, 110, 176] };
   const clamp = (a, lo, hi) => a < lo ? lo : a > hi ? hi : a;
@@ -15,15 +17,19 @@
   const fogK = d => (1 - Math.exp(-d / 380)) * .95;
   const fog = (c, k) => 'rgb(' + ((c[0] + (HZ[0] - c[0]) * k) | 0) + ',' + ((c[1] + (HZ[1] - c[1]) * k) | 0) + ',' + ((c[2] + (HZ[2] - c[2]) * k) | 0) + ')';
   const ck = (ix, iy) => ix * 100003 + iy;
-  const S = { key: '', G: null, tiles: new Map(), seen: new Set(), blds: [], bgrid: new Map(), polys: [], act: 0, tick: 0, dead: false };
+  const S = { key: '', G: null, tiles: new Map(), seen: new Set(), blds: [], bgrid: new Map(), polys: [], pgrid: new Map(), pbig: [], act: 0, tick: 0, dead: false, oks: 0, fails: 0 };
+  const TC = [new Map(), new Map()];
 
   function sync(E) {
     const GW = E.GW, G = GW && GW.graph;
     if (!G || typeof GW.px !== 'number') { S.dead = true; return false; }
     const key = G.lat0.toFixed(4) + ',' + G.lon0.toFixed(4);
-    if (S.key !== key) { S.key = key; S.tiles.clear(); S.seen.clear(); S.blds = []; S.bgrid.clear(); S.polys = []; S.act = 0; }
+    if (S.key !== key) { S.key = key; S.tiles.clear(); S.seen.clear(); S.blds = []; S.bgrid.clear(); S.polys = []; S.pgrid.clear(); S.pbig = []; S.act = 0; S.oks = 0; S.fails = 0; TC[0].clear(); TC[1].clear(); }
     S.G = G; return true;
   }
+  /* нужно ли отбрасывать случайные деревья и дома event.js: да, пока карта лесов работает (или ещё грузится) */
+  function drop(o) { return !S.dead && !!S.G && !(S.fails >= 3 && !S.oks) && DROP.has(o.t); }
+
   /* ---- загрузка плиток (по 1 км) вокруг дороги и вперёди ---- */
   function load(ix, iy) {
     const k = ix + ',' + iy; let t = S.tiles.get(k);
@@ -32,7 +38,7 @@
     t = { s: 'loading' }; S.tiles.set(k, t); S.act++;
     const G = S.G, x0 = ix * TS, y0 = iy * TS, bb = [G.lat0 + y0 / G.ky, G.lon0 + x0 / G.kx, G.lat0 + (y0 + TS) / G.ky, G.lon0 + (x0 + TS) / G.kx].map(v => v.toFixed(5)).join(',');
     const q = '[out:json][timeout:25];(way["building"](' + bb + ');way["natural"~"^(wood|water)$"](' + bb + ');way["landuse"~"^(forest|reservoir)$"](' + bb + ');way["waterway"="riverbank"](' + bb + '););out tags geom qt;';
-    G.overpass(q).then(j => { ingest(j); t.s = 'ok'; }, e => { t.s = 'fail'; t.t = Date.now(); console.warn('A51Geo:', e && e.message || e); }).then(() => { S.act--; });
+    G.overpass(q).then(j => { ingest(j); t.s = 'ok'; S.oks++; }, e => { t.s = 'fail'; t.t = Date.now(); S.fails++; console.warn('A51Geo:', e && e.message || e); }).then(() => { S.act--; });
   }
   function need(E) {
     if (++S.tick % 20 !== 1) return;
@@ -73,14 +79,23 @@
   function addPoly(k, P) {
     const st = Math.max(1, Math.ceil(P.length / 80)), Q = []; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < P.length - 1; i += st) { const p = P[i]; Q.push(p); if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
-    if (Q.length >= 3) S.polys.push({ k, P: Q, x0, x1, y0, y1 });
+    if (Q.length < 3) return;
+    const i = S.polys.push({ k, P: Q, x0, x1, y0, y1 }) - 1, a = Math.floor(x0 / PC), b = Math.floor(x1 / PC), c = Math.floor(y0 / PC), d = Math.floor(y1 / PC);
+    if ((b - a + 1) * (d - c + 1) > 400) { S.pbig.push(i); return; }
+    for (let ix = a; ix <= b; ix++) for (let iy = c; iy <= d; iy++) { const key = ck(ix, iy); (S.pgrid.get(key) || S.pgrid.set(key, []).get(key)).push(i); }
   }
   function inside(x, y, P) {
     let c = false;
     for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
     return c;
   }
-  const inForest = (x, y) => { for (const p of S.polys) if (p.k === 'f' && x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1 && inside(x, y, p.P)) return true; return false; };
+  function inForest(x, y) {
+    const hit = i => { const p = S.polys[i]; return p.k === 'f' && x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1 && inside(x, y, p.P); };
+    const a = S.pgrid.get(ck(Math.floor(x / PC), Math.floor(y / PC)));
+    if (a) for (const i of a) if (hit(i)) return true;
+    for (const i of S.pbig) if (hit(i)) return true;
+    return false;
+  }
   function clip(P, nr) {   // отсекаем точки ближе nr по глубине (первая координата)
     const o = [];
     for (let i = 0; i < P.length; i++) {
@@ -109,6 +124,41 @@
       g.closePath(); const col = fog(COL[o.p.k], fogK(Math.max(20, o.mf))); g.fillStyle = col; g.fill(); g.strokeStyle = col; g.lineWidth = .5; g.stroke();
     }
   }
+  /* ---- плотный лес: деревья стоят в узлах мировой сетки (6 м близко, 12 м далеко), поэтому не мерцают ---- */
+  function cellTree(L, ix, iy) {
+    const M = TC[L], k = ck(ix, iy); let c = M.get(k); if (c !== undefined) return c;
+    const cz = L ? 12 : 6, h0 = hash(ix * 374761 + iy * 668265 + L * 99991), h1 = hash(ix * 1274 + iy * 8887 + 5 + L), h2 = hash(ix * 31 + iy * 77 + 9 + L);
+    const x = (ix + .15 + .7 * h0) * cz, y = (iy + .15 + .7 * h1) * cz, t = S.tiles.get(Math.floor(x / TS) + ',' + Math.floor(y / TS));
+    if (!t || t.s !== 'ok') return null;      // карта здесь ещё не загружена: не запоминаем
+    c = null;
+    if (inForest(x, y)) {
+      const roll = hash(ix * 911 + iy * 131 + L * 7 + 3); let a = 0;
+      for (const T of TT) { a += T[1]; if (roll < a || T === TT[3]) { c = { x, y, t: T[0], v: Math.floor(h2 * T[4]), h: T[2] + h2 * (T[3] - T[2]) }; break; } }
+    }
+    M.set(k, c); return c;
+  }
+  function clear(E, f, l) {
+    if (Math.abs(l - E.lat(f)) < 3.4) return false;
+    const r = E.GW.rows[Math.round(E.hor + E.camH * E.F / f)];
+    if (r) for (const v of r) if (Math.abs(l - v) < 3.2) return false;
+    return true;
+  }
+  function treeItems(list, E, px, py, sn, cs) {
+    if (!S.polys.length) return;
+    for (let L = 0; L < 2; L++) {
+      const cz = L ? 12 : 6, f0 = L ? 115 : 12, f1 = L ? 300 : 115, w0 = L ? 20 : 12;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const f of [f0, f1]) for (const l of [-(w0 + f * .8), w0 + f * .8]) { const x = px + f * sn + l * cs, y = py + f * cs - l * sn; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      for (let ix = Math.floor(x0 / cz); ix <= Math.floor(x1 / cz); ix++) for (let iy = Math.floor(y0 / cz); iy <= Math.floor(y1 / cz); iy++) {
+        const mx = (ix + .5) * cz - px, my = (iy + .5) * cz - py, mf = mx * sn + my * cs, ml = mx * cs - my * sn;
+        if (mf < f0 - cz || mf > f1 + cz || Math.abs(ml) > w0 + mf * .8 + cz) continue;
+        const t = cellTree(L, ix, iy); if (!t) continue;
+        const dx = t.x - px, dy = t.y - py, f = dx * sn + dy * cs, l = dx * cs - dy * sn;
+        if (f < f0 || f >= f1 || Math.abs(l) > w0 + f * .8 || !clear(E, f, l)) continue;
+        list.push({ o: { t: t.t, ox: 0, h: t.h, v: t.v }, d: f, l });
+      }
+    }
+  }
   /* ---- здания и подарки: добавляем в общий список предметов ---- */
   function giftPlace(it, gf, E, sn, cs) {
     if (gf._go === undefined) {
@@ -116,8 +166,8 @@
       const tx = GW.px + d * sn + lt * cs, ty = GW.py + d * cs - lt * sn, ux = side * cs, uy = -side * sn, t = S.tiles.get(Math.floor(tx / TS) + ',' + Math.floor(ty / TS));
       if (t && t.s === 'ok') {
         let best = 0;
-        for (const o of [12, 18, 26, 36]) { const x = tx + ux * o, y = ty + uy * o; if (inForest(x, y) && inForest(x + ux * 6, y + uy * 6)) { best = o; break; } }
-        gf._go = side * (best || 5.5);
+        for (const o of [9, 14, 20, 28, 38]) { const x = tx + ux * o, y = ty + uy * o; if (inForest(x, y) && inForest(x + ux * 5, y + uy * 5)) { best = o; break; } }
+        gf._go = side * (best || 5.5);      // леса рядом нет: подарок у края дороги
       } else if (d < 350 || (t && t.s === 'fail')) gf._go = side * 5.5;
       else return false;      // карта ещё не загружена: показывать подарок рано, иначе он перепрыгнёт
     }
@@ -136,6 +186,7 @@
     }
     cand.sort((a, c) => a.f - c.f); if (cand.length > 150) cand.length = 150;
     for (const c of cand) list.push({ o: { mesh: 1, geo: 1, b: c.b }, d: c.f, l: c.l });
+    treeItems(list, E, px, py, sn, cs);
     for (let i = list.length - 1; i >= 0; i--) { const gf = list[i].o && list[i].o.t === 'gift' && list[i].o.gf; if (gf && !giftPlace(list[i], gf, E, sn, cs)) list.splice(i, 1); }
   }
   function draw(it, E) {
@@ -158,5 +209,5 @@
       g.closePath(); g.fillStyle = col; g.fill(); g.strokeStyle = col; g.lineWidth = .6; g.stroke();
     }
   }
-  root.A51Geo = { ground, items, draw };
+  root.A51Geo = { ground, items, draw, drop };
 })(typeof window !== 'undefined' ? window : globalThis);
