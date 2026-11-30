@@ -1,7 +1,8 @@
 /* A51Geo — здания, леса и водоёмы из OpenStreetMap для ивента «Деньги с неба».
    Здания — кубики (повёрнутый прямоугольник по контуру + высота из height / building:levels), вода — синие пятна на земле.
-   Лес: зёленые пятна на земле + плотные деревья (спрайты из event.js) ТОЛЬКО внутри лесных контуров OSM; случайные деревья и дома
-   из event.js отбрасываются (drop). Подарки: в лесу, если он есть рядом с дорогой, иначе — у края пути.
+   Лес: зёленые пятна на земле + плотные деревья (спрайты из event.js) ТОЛЬКО внутри лесных контуров OSM. Тип леса берётся из тегов
+   leaf_type / wood: хвойный (ёлки и сосны), лиственный (бёрёзы), смешанный (вперемешку; такой же, если тега нет).
+   Случайные деревья и дома из event.js отбрасываются (drop). Подарки: в лесу, если он есть рядом с дорогой, иначе — у края пути.
    Подключается через event-rail.js (правки делает event-gis-patch.js). Если Overpass не отвечает, ивент едет как раньше. */
 (function (root) {
   'use strict';
@@ -9,9 +10,11 @@
   const TS = 1000, CELL = 100, PC = 200, HZ = [196, 202, 204];
   const SKIP = /^(train_station|roof|carport|canopy|service|kiosk|shed|hut|greenhouse|construction)$/;
   const DROP = new Set(['spruce', 'pine', 'birch', 'bush', 'house', 'block5', 'block9', 'fact', 'chim']);
-  const TT = [['spruce', .70, 8, 19, 4], ['pine', .14, 16, 24, 2], ['birch', .10, 9, 13, 2], ['bush', .06, 1.3, 2.5, 2]];
+  const TT = [['spruce', 8, 19, 4], ['pine', 16, 24, 2], ['birch', 9, 13, 2], ['bush', 1.3, 2.5, 2]];
+  // доли ёлок / сосен / берёз / кустов по типу леса: n — хвойный, b — лиственный, m — смешанный
+  const LW = { n: [.62, .30, .02, .06], b: [.05, .03, .82, .10], m: [.45, .15, .34, .06] };
   const PAL = [[186, 178, 166], [168, 163, 154], [196, 183, 160], [154, 163, 166], [184, 169, 154], [206, 198, 184]];
-  const COL = { f: [48, 96, 56], w: [58, 110, 176] };
+  const FC = { n: [34, 76, 52], b: [80, 120, 62], m: [52, 98, 58] }, WC = [58, 110, 176];
   const clamp = (a, lo, hi) => a < lo ? lo : a > hi ? hi : a;
   const hash = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
   const fogK = d => (1 - Math.exp(-d / 380)) * .95;
@@ -51,6 +54,11 @@
       }
     }
   }
+  /* тип леса из тегов OSM: leaf_type=needleleaved|broadleaved|mixed, wood=coniferous|deciduous|mixed */
+  function leaf(tg) {
+    const v = String(tg.leaf_type || tg.wood || '').toLowerCase();
+    return /needle|conifer/.test(v) ? 'n' : /broad|decid/.test(v) ? 'b' : 'm';
+  }
   function ingest(j) {
     const G = S.G;
     for (const e of j.elements || []) {
@@ -59,7 +67,7 @@
       const kind = tg.building ? 'b' : (tg.natural === 'water' || tg.landuse === 'reservoir' || tg.waterway === 'riverbank') ? 'w' : (tg.natural === 'wood' || tg.landuse === 'forest') ? 'f' : null;
       if (!kind) continue; S.seen.add(e.id);
       const P = gm.map(p => G.xy(p.lat, p.lon));
-      if (kind === 'b') addBld(P, tg, e.id); else addPoly(kind, P);
+      if (kind === 'b') addBld(P, tg, e.id); else addPoly(kind, P, kind === 'f' ? leaf(tg) : '');
     }
   }
   function addBld(P, tg, id) {
@@ -76,11 +84,11 @@
     const i = S.blds.push(b) - 1, key = ck(Math.floor(b.x / CELL), Math.floor(b.y / CELL));
     (S.bgrid.get(key) || S.bgrid.set(key, []).get(key)).push(i);
   }
-  function addPoly(k, P) {
+  function addPoly(k, P, lt) {
     const st = Math.max(1, Math.ceil(P.length / 80)), Q = []; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < P.length - 1; i += st) { const p = P[i]; Q.push(p); if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
     if (Q.length < 3) return;
-    const i = S.polys.push({ k, P: Q, x0, x1, y0, y1 }) - 1, a = Math.floor(x0 / PC), b = Math.floor(x1 / PC), c = Math.floor(y0 / PC), d = Math.floor(y1 / PC);
+    const i = S.polys.push({ k, lt, P: Q, x0, x1, y0, y1 }) - 1, a = Math.floor(x0 / PC), b = Math.floor(x1 / PC), c = Math.floor(y0 / PC), d = Math.floor(y1 / PC);
     if ((b - a + 1) * (d - c + 1) > 400) { S.pbig.push(i); return; }
     for (let ix = a; ix <= b; ix++) for (let iy = c; iy <= d; iy++) { const key = ck(ix, iy); (S.pgrid.get(key) || S.pgrid.set(key, []).get(key)).push(i); }
   }
@@ -89,13 +97,14 @@
     for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
     return c;
   }
-  function inForest(x, y) {
+  function forestAt(x, y) {      // лесной контур, в котором лежит точка, или null
     const hit = i => { const p = S.polys[i]; return p.k === 'f' && x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1 && inside(x, y, p.P); };
     const a = S.pgrid.get(ck(Math.floor(x / PC), Math.floor(y / PC)));
-    if (a) for (const i of a) if (hit(i)) return true;
-    for (const i of S.pbig) if (hit(i)) return true;
-    return false;
+    if (a) for (const i of a) if (hit(i)) return S.polys[i];
+    for (const i of S.pbig) if (hit(i)) return S.polys[i];
+    return null;
   }
+  const inForest = (x, y) => !!forestAt(x, y);
   function clip(P, nr) {   // отсекаем точки ближе nr по глубине (первая координата)
     const o = [];
     for (let i = 0; i < P.length; i++) {
@@ -106,7 +115,7 @@
     return o;
   }
 
-  /* ---- пятна на земле (рисуются перед путём) ---- */
+  /* ---- пятна на земле (рисуются перед путём): хвойный лес тёмно-зелёный, лиственный светлее, вода синяя ---- */
   function ground(E) {
     if (!sync(E)) return; S.dead = false; need(E);
     const GW = E.GW, g = E.g, F = E.F, cx = E.cx, hor = E.hor, ch = E.camH, px = GW.px, py = GW.py, sn = Math.sin(GW.psi), cs = Math.cos(GW.psi), L = [];
@@ -121,7 +130,7 @@
       const pts = clip(o.pts, .8); if (pts.length < 3) continue;
       g.beginPath();
       for (let i = 0; i < pts.length; i++) { const k = F / pts[i][0], x = cx + pts[i][1] * k, y = hor + ch * k; i ? g.lineTo(x, y) : g.moveTo(x, y); }
-      g.closePath(); const col = fog(COL[o.p.k], fogK(Math.max(20, o.mf))); g.fillStyle = col; g.fill(); g.strokeStyle = col; g.lineWidth = .5; g.stroke();
+      g.closePath(); const col = fog(o.p.k === 'f' ? FC[o.p.lt] : WC, fogK(Math.max(20, o.mf))); g.fillStyle = col; g.fill(); g.strokeStyle = col; g.lineWidth = .5; g.stroke();
     }
   }
   /* ---- плотный лес: деревья стоят в узлах мировой сетки (6 м близко, 12 м далеко), поэтому не мерцают ---- */
@@ -131,9 +140,11 @@
     const x = (ix + .15 + .7 * h0) * cz, y = (iy + .15 + .7 * h1) * cz, t = S.tiles.get(Math.floor(x / TS) + ',' + Math.floor(y / TS));
     if (!t || t.s !== 'ok') return null;      // карта здесь ещё не загружена: не запоминаем
     c = null;
-    if (inForest(x, y)) {
-      const roll = hash(ix * 911 + iy * 131 + L * 7 + 3); let a = 0;
-      for (const T of TT) { a += T[1]; if (roll < a || T === TT[3]) { c = { x, y, t: T[0], v: Math.floor(h2 * T[4]), h: T[2] + h2 * (T[3] - T[2]) }; break; } }
+    const fp = forestAt(x, y);
+    if (fp) {
+      const roll = hash(ix * 911 + iy * 131 + L * 7 + 3), w = LW[fp.lt] || LW.m; let a = 0, n = 3;
+      for (let i = 0; i < 4; i++) { a += w[i]; if (roll < a) { n = i; break; } }
+      const T = TT[n]; c = { x, y, t: T[0], v: Math.floor(h2 * T[3]), h: T[1] + h2 * (T[2] - T[1]) };
     }
     M.set(k, c); return c;
   }
