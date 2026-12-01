@@ -61,7 +61,15 @@ $('#mt').innerHTML=Object.entries(MC.MT).map(([k,v])=>`<option value="${k}">${v[
 function st(t){$('#st').textContent=t}
 function fit(){const r=$('#wrap').getBoundingClientRect();cv.width=r.width;cv.height=r.height;draw()}
 function draw(){if(!map)return;MC.draw(g,map,{z,ox,oy,grid,marks})}
-function changed(){dirty=true;st('есть несохранённые изменения');try{localStorage.setItem('a51map:'+mid,JSON.stringify(MC.strip(map)))}catch{}draw()}
+/* ===== автосохранение в localStorage (черновик) =====
+   a51map:<имя> — карта вместе с ассетами; a51d:<имя> — '1' пока не опубликовано; a51last — последняя открытая карта;
+   a51assets — библиотека ассетов (подставляется в новые карты). Черновик стирается только после успешной публикации. */
+const LS={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}};
+function saveDraft(){if(!map||!mid)return;const ok=LS.set('a51map:'+mid,JSON.stringify(MC.strip(map)))&&LS.set('a51d:'+mid,dirty?'1':'0')&&LS.set('a51last',mid);if(!ok)st('⚠ не удалось сохранить черновик в память браузера')}
+function saveLib(){if(map)LS.set('a51assets',JSON.stringify(map.assets))}
+function readLocal(id){try{const m=JSON.parse(LS.get('a51map:'+id));return m&&m.cells?m:null}catch{return null}}
+function localNames(){const r=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('a51map:'))r.push(k.slice(7))}}catch{}return r}
+function changed(){dirty=true;st('черновик сохранён в телефоне · не опубликовано');saveDraft();draw()}
 function pal(){const p=$('#pal');p.innerHTML='';MC.cache(map);map.assets.forEach(a=>{const c=document.createElement('canvas');c.width=c.height=16;c.title=a.name;c.getContext('2d').drawImage(map._c[a.id],0,0);if(a.id===cur)c.className='on';c.onclick=()=>{cur=a.id;setTool('set');pal()};p.appendChild(c)})}
 function setTool(t){tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));$('#mrow').hidden=t!=='mark'}
 $('#tools').onclick=e=>{const b=e.target.closest('[data-tl]');if(b)setTool(b.dataset.tl)};
@@ -132,9 +140,9 @@ document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{snap();const n=
  px=n;adraw()});
 function pack(id){const pl=[];let s='';for(const c of px){if(!c){s+='.';continue}let k=pl.indexOf(c);if(k<0){pl.push(c);k=pl.length-1}s+=k.toString(36)}if(pl.length>36){alert('Максимум 36 цветов в ассете');return null}return{id,name:$('#an').value||'Ассет',pal:pl,px:s}}
 const nid=()=>Math.max(0,...map.assets.map(a=>a.id))+1;
-$('#as').onclick=()=>{const a=pack(eid||nid());if(!a)return;const i=map.assets.findIndex(x=>x.id===a.id);if(i>=0)map.assets[i]=a;else{map.assets.push(a);cur=a.id}$('#ed').classList.remove('show');pal();changed()};
-$('#ac2').onclick=()=>{const a=pack(nid());if(!a)return;map.assets.push(a);cur=a.id;$('#ed').classList.remove('show');pal();changed()};
-$('#ad').onclick=()=>{if(!eid||!confirm('Удалить ассет? Клетки с ним станут пустыми.'))return;map.assets=map.assets.filter(a=>a.id!==eid);map.cells=map.cells.map(c=>c%1000===eid?0:c);cur=map.assets[0]?map.assets[0].id:0;$('#ed').classList.remove('show');pal();changed()};
+$('#as').onclick=()=>{const a=pack(eid||nid());if(!a)return;const i=map.assets.findIndex(x=>x.id===a.id);if(i>=0)map.assets[i]=a;else{map.assets.push(a);cur=a.id}$('#ed').classList.remove('show');pal();saveLib();changed()};
+$('#ac2').onclick=()=>{const a=pack(nid());if(!a)return;map.assets.push(a);cur=a.id;$('#ed').classList.remove('show');pal();saveLib();changed()};
+$('#ad').onclick=()=>{if(!eid||!confirm('Удалить ассет? Клетки с ним станут пустыми.'))return;map.assets=map.assets.filter(a=>a.id!==eid);map.cells=map.cells.map(c=>c%1000===eid?0:c);cur=map.assets[0]?map.assets[0].id:0;$('#ed').classList.remove('show');pal();saveLib();changed()};
 $('#ax').onclick=()=>$('#ed').classList.remove('show');
 $('#na').onclick=()=>openAsset(0);$('#ea').onclick=()=>openAsset(cur);
 /* файлы карт: data/maps/<имя>.json */
@@ -142,20 +150,27 @@ const H=()=>({Authorization:'Bearer '+localStorage.getItem('a51tk'),Accept:'appl
 const b64=s=>btoa(unescape(encodeURIComponent(s))),unb64=s=>decodeURIComponent(escape(atob(s.replace(/\s/g,''))));
 async function listMaps(){try{const r=await fetch(API+'?ref=main&t='+Date.now(),{cache:'no-store',headers:H()});if(!r.ok)return[];return(await r.json()).filter(f=>/\.json$/.test(f.name)).map(f=>f.name.slice(0,-5))}catch{return[]}}
 function mto(){$('#mto').innerHTML='<option value="">→ без перехода</option>'+maps.map(n=>`<option value="${n}">→ ${n}</option>`).join('')}
-async function showList(){maps=await listMaps();mto();$('#lb').innerHTML=maps.map(n=>`<button data-o="${n}">📄 ${n}</button>`).join('')||'<p>Карт пока нет. Создайте первую (имя main открывается на сайте по умолчанию).</p>';$('#lx').hidden=!map;$('#lst').classList.add('show')}
+async function showList(){maps=await listMaps();mto();const all=[...new Set([...maps,...localNames()])];
+ $('#lb').innerHTML=all.map(n=>{const d=LS.get('a51d:'+n)==='1';return`<button data-o="${n}">${d?'📝':'📄'} ${n}${d?' (черновик, не опубликовано)':''}</button>`}).join('')||'<p>Карт пока нет. Создайте первую (имя main открывается на сайте по умолчанию).</p>';$('#lx').hidden=!map;$('#lst').classList.add('show')}
+/* порядок: неопубликованный черновик из телефона → файл из репозитория → старая копия из телефона → новая карта */
 async function openMap(id,create){if(dirty&&!confirm('Есть несохранённые изменения в текущей карте. Переключиться?'))return;
- mid=id;let m=null;
- if(!create){try{const r=await fetch(API+'/'+encodeURIComponent(id)+'.json?ref=main',{cache:'no-store',headers:H()});if(r.ok)m=JSON.parse(unb64((await r.json()).content))}catch{}}
- if(!m)try{m=JSON.parse(localStorage.getItem('a51map:'+id))}catch{}
- map=(m&&m.cells)?m:MC.newMap(32,24);cur=map.assets[0]?map.assets[0].id:1;dirty=!!create;$('#cn').textContent=id;st(create?'новая карта, нужно сохранить':'');pal();fit();$('#lst').classList.remove('show')}
+ mid=id;let m=null,fromDraft=false;const loc=readLocal(id);
+ if(loc&&LS.get('a51d:'+id)==='1'){m=loc;fromDraft=true}
+ else if(!create){try{const r=await fetch(API+'/'+encodeURIComponent(id)+'.json?ref=main',{cache:'no-store',headers:H()});if(r.ok)m=JSON.parse(unb64((await r.json()).content))}catch{}}
+ if(!m&&loc){m=loc;fromDraft=true}
+ if(!m){m=MC.newMap(32,24);try{const lib=JSON.parse(LS.get('a51assets'));if(Array.isArray(lib)&&lib.length)m.assets=lib}catch{}}
+ map=m;if(!map.assets)map.assets=[];cur=map.assets[0]?map.assets[0].id:1;dirty=!!create||fromDraft;
+ $('#cn').textContent=id;st(fromDraft?'восстановлен черновик из телефона · не опубликовано':create?'новая карта, нужно сохранить':'');pal();saveDraft();fit();$('#lst').classList.remove('show')}
 $('#bl').onclick=showList;$('#lx').onclick=()=>$('#lst').classList.remove('show');
-$('#lb').onclick=e=>{if(e.target.dataset.o)openMap(e.target.dataset.o)};
-$('#ln').onclick=()=>{const v=prompt('Имя новой карты (буквы, цифры, - и _)',maps.length?'':'main');if(!v)return;const id=v.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'');if(!id)return;if(maps.includes(id)){alert('Такая карта уже есть');return}maps.push(id);mto();openMap(id,true)};
-$('#sv').onclick=async()=>{if(!map){showList();return}const T=localStorage.getItem('a51tk');if(!T){alert('Нет токена: войдите через dev.html');return}
- st('сохраняю…');const u=API+'/'+encodeURIComponent(mid)+'.json';
+$('#lb').onclick=e=>{const b=e.target.closest('[data-o]');if(b)openMap(b.dataset.o)};
+$('#ln').onclick=()=>{const v=prompt('Имя новой карты (буквы, цифры, - и _)',maps.length?'':'main');if(!v)return;const id=v.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'');if(!id)return;if(maps.includes(id)||localNames().includes(id)){alert('Такая карта уже есть');return}maps.push(id);mto();openMap(id,true)};
+$('#sv').onclick=async()=>{if(!map){showList();return}const T=localStorage.getItem('a51tk');if(!T){alert('Нет токена: войдите через dev.html. Черновик остаётся в телефоне.');return}
+ st('публикую…');const u=API+'/'+encodeURIComponent(mid)+'.json';
  try{let sha;const r0=await fetch(u+'?ref=main',{cache:'no-store',headers:H()});if(r0.ok)sha=(await r0.json()).sha;
   const r=await fetch(u,{method:'PUT',headers:H(),body:JSON.stringify({message:'Карта '+mid+': обновление',content:b64(JSON.stringify(MC.strip(map))),sha,branch:'main'})});
-  if(!r.ok)throw r.status;dirty=false;if(!maps.includes(mid))maps.push(mid);mto();st('сохранено ✓ (сайт обновится через 1–2 мин)')}catch(e){st('ошибка сохранения: '+e)}};
+  if(!r.ok)throw r.status;dirty=false;saveDraft();if(!maps.includes(mid))maps.push(mid);mto();st('опубликовано ✓ (сайт обновится через 1–2 мин)')}catch(e){st('ошибка публикации: '+e+' · черновик цел')}};
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});addEventListener('resize',fit);
-fit();showList();
+/* старт: открываем последнюю карту из телефона сразу, иначе список */
+fit();
+(async()=>{const l=LS.get('a51last');if(l&&readLocal(l)){listMaps().then(r=>{maps=r;mto()});await openMap(l)}else showList()})();
 </script></body></html>
