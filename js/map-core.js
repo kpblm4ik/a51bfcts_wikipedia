@@ -1,4 +1,5 @@
-/* Общий код карт: ассеты 16x16, отрисовка, маркеры. Используют map-editor.html и map.html */
+/* Общий код карт: ассеты 16x16, отрисовка, маркеры. Используют map-editor.html и map.html.
+   Значение клетки = id ассета + t*1000, где t = поворот (0..3, ×90° по часовой) + 4 если отзеркалено по горизонтали. */
 (function(){
 const MT={coil:['⚡','Катушка'],wand:['🪄','Палочка'],item:['📦','Предмет'],mob:['👾','Моб'],place:['📍','Место'],exit:['🚪','Выход']};
 const h=(x,y)=>{let n=(x*374761393+y*668265263)|0;n=(n^(n>>>13))*1274126177|0;return((n^(n>>>16))>>>0)%100};
@@ -20,7 +21,10 @@ function draw(g,m,o){
  const cv=g.canvas,z=o.z,s=16*z;g.imageSmoothingEnabled=false;g.fillStyle='#07050c';g.fillRect(0,0,cv.width,cv.height);
  const X=x=>Math.round(o.ox+x*s),Y=y=>Math.round(o.oy+y*s);
  for(let y=0;y<m.h;y++){if(Y(y+1)<0||Y(y)>cv.height)continue;for(let x=0;x<m.w;x++){
-  if(X(x+1)<0||X(x)>cv.width)continue;const c=m._c[m.cells[y*m.w+x]];if(c)g.drawImage(c,X(x),Y(y),X(x+1)-X(x),Y(y+1)-Y(y))}}
+  if(X(x+1)<0||X(x)>cv.width)continue;const v=m.cells[y*m.w+x],c=m._c[v%1000];if(!c)continue;
+  const t=(v/1000)|0,w=X(x+1)-X(x),hh=Y(y+1)-Y(y);
+  if(!t){g.drawImage(c,X(x),Y(y),w,hh);continue}
+  g.save();g.translate(X(x)+w/2,Y(y)+hh/2);if(t>>2)g.scale(-1,1);g.rotate((t&3)*Math.PI/2);g.drawImage(c,-w/2,-hh/2,w,hh);g.restore()}}
  if(o.grid){g.strokeStyle='rgba(255,255,255,.15)';g.lineWidth=1;g.beginPath();
   for(let x=0;x<=m.w;x++){g.moveTo(X(x)+.5,Y(0));g.lineTo(X(x)+.5,Y(m.h))}
   for(let y=0;y<=m.h;y++){g.moveTo(X(0),Y(y)+.5);g.lineTo(X(m.w),Y(y)+.5)}g.stroke()}

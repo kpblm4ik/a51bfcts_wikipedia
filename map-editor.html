@@ -17,20 +17,22 @@ input[type=text]{width:110px}#wrap{flex:1;min-height:0;position:relative}canvas#
 <div class="row" id="tools">
 <button data-tl="set" class="on">🖌 Поставить</button><button data-tl="erase">🧽 Стереть</button><button data-tl="edit">✏️ Править</button>
 <button data-tl="mark">📍 Маркер</button><button data-tl="unmark">❌ Маркер</button><button data-tl="hand">✋ Двигать</button></div>
-<div class="row"><button id="bl">📂 <span id="cn">Карты</span></button><button id="bg" class="on">▦ Сетка</button><button id="bm" class="on">👁 Маркеры</button><button id="zi">＋</button><button id="zo">－</button><button id="sz">Размер</button><button id="sv" style="background:#2e8b57">💾 Сохранить</button><span id="st"></span></div>
+<div class="row"><button id="bl">📂 <span id="cn">Карты</span></button><button id="bg" class="on">▦ Сетка</button><button id="bm" class="on">👁 Маркеры</button><button id="fs">⛶ На весь экран</button><button id="sz">Размер</button><button id="sv" style="background:#2e8b57">💾 Сохранить</button><span id="st"></span></div>
 <div class="row" id="mrow" hidden><select id="mt"></select><input id="mn" type="text" placeholder="Название"><input id="ml" type="text" placeholder="Ссылка (необяз.)"><select id="mto"></select></div>
 <div id="wrap"><canvas id="cv"></canvas></div>
+<div class="row"><button id="rot">↻ Поворот: 0°</button><button id="flp">⇆ Зеркало: нет</button><small style="color:var(--mut)">применяются при «Поставить»; в «Двигать» масштаб двумя пальцами</small></div>
 <div id="pal"></div>
 <div class="row"><button id="na">➕ Новый ассет</button><button id="ea">✏️ Править ассет</button></div>
 <div id="ed" class="mod"><div class="box"><canvas id="ac" width="16" height="16"></canvas><div id="sw"></div>
 <div class="row" style="background:none;padding:0"><button id="au">↩️ Отмена</button><button data-at="pen" class="on">✏️</button><button data-at="era">🧽</button><button data-at="fill">🪣</button><button data-at="pick">💉 Пипетка</button><input id="cp" type="color" value="#ff0000" style="width:48px;padding:2px"><input id="an" type="text" placeholder="Название"></div>
+<div class="row" style="background:none;padding:6px 0 0"><button data-tf="cw">↻ 90°</button><button data-tf="ccw">↺ 90°</button><button data-tf="h">⇆ Зеркало</button><button data-tf="v">⇅ Зеркало</button></div>
 <div class="row" style="background:none;padding:6px 0 0"><button id="as" class="on">Сохранить</button><button id="ac2">Как новый</button><button id="ad">Удалить</button><button id="ax">Закрыть</button></div></div></div>
 <div id="lst" class="mod"><div class="box"><b>📂 Файлы карт (data/maps/)</b><div id="lb"></div><button id="ln" class="on">➕ Новая карта</button> <button id="lx">Закрыть</button></div></div>
 <script src="js/map-core.js"></script>
 <script>
 const $=s=>document.querySelector(s),REPO='kpblm4ik/a51bfcts_wikipedia',API='https://api.github.com/repos/'+REPO+'/contents/data/maps';
-let map=null,mid='',maps=[],tool='set',cur=1,z=3,ox=10,oy=10,grid=true,marks=true,down=false,last,dirty=false;
-const cv=$('#cv'),g=cv.getContext('2d');
+let map=null,mid='',maps=[],tool='set',cur=1,rot=0,flip=0,z=3,ox=10,oy=10,grid=true,marks=true,last,dirty=false;
+const cv=$('#cv'),g=cv.getContext('2d'),P=new Map();
 $('#mt').innerHTML=Object.entries(MC.MT).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('');
 function st(t){$('#st').textContent=t}
 function fit(){const r=$('#wrap').getBoundingClientRect();cv.width=r.width;cv.height=r.height;draw()}
@@ -41,22 +43,34 @@ function setTool(t){tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.c
 $('#tools').onclick=e=>{if(e.target.dataset.tl)setTool(e.target.dataset.tl)};
 $('#bg').onclick=e=>{grid=!grid;e.target.classList.toggle('on',grid);draw()};
 $('#bm').onclick=e=>{marks=!marks;e.target.classList.toggle('on',marks);draw()};
-$('#zi').onclick=()=>{z=Math.min(8,z+.5);draw()};$('#zo').onclick=()=>{z=Math.max(.5,z-.5);draw()};
+$('#rot').onclick=()=>{rot=(rot+1)%4;$('#rot').textContent='↻ Поворот: '+rot*90+'°'};
+$('#flp').onclick=()=>{flip^=1;$('#flp').textContent='⇆ Зеркало: '+(flip?'да':'нет')};
+/* полный экран: внутри dev.html (iframe) просим родителя растянуть рамку, иначе используем Fullscreen API */
+$('#fs').onclick=()=>{if(parent!==window)parent.postMessage({a51fs:'toggle'},'*');else if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+function zoom(f,c){const n=Math.max(.5,Math.min(8,z*f));ox=c[0]-(c[0]-ox)*n/z;oy=c[1]-(c[1]-oy)*n/z;z=n}
 $('#sz').onclick=()=>{if(!map)return;const v=prompt('Размер карты, ширина×высота (сейчас '+map.w+'×'+map.h+')',map.w+'x'+map.h);if(!v)return;const m=v.match(/(\d+)\D+(\d+)/);if(!m)return;const w=Math.min(128,+m[1]),h=Math.min(128,+m[2]),c=new Array(w*h).fill(0);
  for(let y=0;y<Math.min(h,map.h);y++)for(let x=0;x<Math.min(w,map.w);x++)c[y*w+x]=map.cells[y*map.w+x];map.w=w;map.h=h;map.cells=c;map.markers=map.markers.filter(k=>k.x<w&&k.y<h);changed()};
 function cell(e){const r=cv.getBoundingClientRect(),s=16*z;return[Math.floor((e.clientX-r.left-ox)/s),Math.floor((e.clientY-r.top-oy)/s)]}
 function mAt(x,y){return map.markers.findIndex(k=>k.x===x&&k.y===y)}
 function act(e,first){if(!map)return;const[x,y]=cell(e);if(x<0||y<0||x>=map.w||y>=map.h)return;const i=y*map.w+x,k=mAt(x,y);
- if(tool==='set')map.cells[i]=cur;else if(tool==='erase')map.cells[i]=0;
+ if(tool==='set')map.cells[i]=cur+(rot+4*flip)*1000;else if(tool==='erase')map.cells[i]=0;
  else if(!first)return;
- else if(tool==='edit'){if(k>=0){const m=map.markers[k],n=prompt('Название',m.n||'');if(n===null)return;m.n=n;const l=prompt('Ссылка',m.l||'');if(l!==null)m.l=l;const t=prompt('Переход на карту (имя файла, пусто = нет). Есть: '+maps.join(', '),m.to||'');if(t!==null)m.to=t.trim()}else openAsset(map.cells[i])}
+ else if(tool==='edit'){if(k>=0){const m=map.markers[k],n=prompt('Название',m.n||'');if(n===null)return;m.n=n;const l=prompt('Ссылка',m.l||'');if(l!==null)m.l=l;const t=prompt('Переход на карту (имя файла, пусто = нет). Есть: '+maps.join(', '),m.to||'');if(t!==null)m.to=t.trim()}else openAsset(map.cells[i]%1000)}
  else if(tool==='mark'){if(k>=0)map.markers.splice(k,1);map.markers.push({x,y,t:$('#mt').value,n:$('#mn').value,l:$('#ml').value,to:$('#mto').value})}
  else if(tool==='unmark'){if(k>=0)map.markers.splice(k,1)}
  changed()}
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=true;last=[e.clientX,e.clientY];if(tool!=='hand')act(e,true)};
-cv.onpointermove=e=>{if(!down)return;if(tool==='hand'){ox+=e.clientX-last[0];oy+=e.clientY-last[1];last=[e.clientX,e.clientY];draw()}else if(tool==='set'||tool==='erase')act(e,false)};
-cv.onpointerup=()=>down=false;
-cv.onwheel=e=>{e.preventDefault();z=Math.max(.5,Math.min(8,z*(e.deltaY<0?1.15:.87)));draw()};
+/* указатели: рисование одним пальцем; в режиме «Двигать» — перетаскивание одним пальцем и щипок/движение двумя */
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);if(tool!=='hand'&&P.size===1)act(e,true)};
+cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];P.set(e.pointerId,n);
+ if(tool==='hand'){
+  if(P.size===1){ox+=n[0]-o[0];oy+=n[1]-o[1]}
+  else{const q=[...P.entries()].find(a=>a[0]!==e.pointerId)[1],r=cv.getBoundingClientRect(),
+   om=[(o[0]+q[0])/2,(o[1]+q[1])/2],nm=[(n[0]+q[0])/2,(n[1]+q[1])/2],od=Math.hypot(o[0]-q[0],o[1]-q[1]),nd=Math.hypot(n[0]-q[0],n[1]-q[1]);
+   ox+=nm[0]-om[0];oy+=nm[1]-om[1];if(od>8)zoom(nd/od,[nm[0]-r.left,nm[1]-r.top])}
+  draw()}
+ else if(P.size===1&&(tool==='set'||tool==='erase'))act(e,false)};
+cv.onpointerup=cv.onpointercancel=e=>P.delete(e.pointerId);
+cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoom(e.deltaY<0?1.15:.87,[e.clientX-r.left,e.clientY-r.top]);draw()};
 /* ассет-редактор */
 let px=[],pc='#ffffff',at='pen',eid=0,hist=[];const ac=$('#ac'),ag=ac.getContext('2d');
 const COL=['#000000','#ffffff','#3b3b42','#6e685a','#8c8575','#7a4a22','#a06b36','#e0b84c','#c83c3c','#e8863a','#44763a','#6aa84f','#285584','#5f95c4','#7a4ac8','#d86ab0'];
@@ -72,14 +86,20 @@ function flood(i,to){const f=px[i];if(f===to)return;const q=[i];while(q.length){
 let ad=false;function apx(e){const i=ptr(e);if(i<0||i>255)return;
  if(at==='pick'){const c=px[i];if(c)setCol(c);else{at='era';atb()}return}
  if(at==='fill')flood(i,pc);else px[i]=at==='pen'?pc:'';adraw()}
-ac.onpointerdown=e=>{ac.setPointerCapture(e.pointerId);ad=true;if(at!=='pick'){hist.push(px.slice());if(hist.length>60)hist.shift()}apx(e)};
+function snap(){hist.push(px.slice());if(hist.length>60)hist.shift()}
+ac.onpointerdown=e=>{ac.setPointerCapture(e.pointerId);ad=true;if(at!=='pick')snap();apx(e)};
 ac.onpointermove=e=>{if(ad&&at!=='fill'&&at!=='pick')apx(e)};ac.onpointerup=()=>ad=false;
 $('#au').onclick=()=>{if(hist.length){px=hist.pop();adraw()}};
+/* поворот и отзеркаливание пикселей ассета (с отменой) */
+document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{snap();const n=new Array(256),f=b.dataset.tf;
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){const v=px[y*16+x];
+  if(f==='cw')n[x*16+(15-y)]=v;else if(f==='ccw')n[(15-x)*16+y]=v;else if(f==='h')n[y*16+15-x]=v;else n[(15-y)*16+x]=v}
+ px=n;adraw()});
 function pack(id){const pl=[];let s='';for(const c of px){if(!c){s+='.';continue}let k=pl.indexOf(c);if(k<0){pl.push(c);k=pl.length-1}s+=k.toString(36)}if(pl.length>36){alert('Максимум 36 цветов в ассете');return null}return{id,name:$('#an').value||'Ассет',pal:pl,px:s}}
 const nid=()=>Math.max(0,...map.assets.map(a=>a.id))+1;
 $('#as').onclick=()=>{const a=pack(eid||nid());if(!a)return;const i=map.assets.findIndex(x=>x.id===a.id);if(i>=0)map.assets[i]=a;else{map.assets.push(a);cur=a.id}$('#ed').classList.remove('show');pal();changed()};
 $('#ac2').onclick=()=>{const a=pack(nid());if(!a)return;map.assets.push(a);cur=a.id;$('#ed').classList.remove('show');pal();changed()};
-$('#ad').onclick=()=>{if(!eid||!confirm('Удалить ассет? Клетки с ним станут пустыми.'))return;map.assets=map.assets.filter(a=>a.id!==eid);map.cells=map.cells.map(c=>c===eid?0:c);cur=map.assets[0]?map.assets[0].id:0;$('#ed').classList.remove('show');pal();changed()};
+$('#ad').onclick=()=>{if(!eid||!confirm('Удалить ассет? Клетки с ним станут пустыми.'))return;map.assets=map.assets.filter(a=>a.id!==eid);map.cells=map.cells.map(c=>c%1000===eid?0:c);cur=map.assets[0]?map.assets[0].id:0;$('#ed').classList.remove('show');pal();changed()};
 $('#ax').onclick=()=>$('#ed').classList.remove('show');
 $('#na').onclick=()=>openAsset(0);$('#ea').onclick=()=>openAsset(cur);
 /* файлы карт: data/maps/<имя>.json */
@@ -95,7 +115,7 @@ async function openMap(id,create){if(dirty&&!confirm('Есть несохран�
  map=(m&&m.cells)?m:MC.newMap(32,24);cur=map.assets[0]?map.assets[0].id:1;dirty=!!create;$('#cn').textContent=id;st(create?'новая карта, нужно сохранить':'');pal();fit();$('#lst').classList.remove('show')}
 $('#bl').onclick=showList;$('#lx').onclick=()=>$('#lst').classList.remove('show');
 $('#lb').onclick=e=>{if(e.target.dataset.o)openMap(e.target.dataset.o)};
-$('#ln').onclick=()=>{const v=prompt('Имя новой карты (буквы, цифры, - и _)',maps.length?'':'main');if(!v)return;const id=v.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'');if(!id)return;if(maps.includes(id)){alert('Такая карта уже есть');return}if(!maps.includes(id))maps.push(id);mto();openMap(id,true)};
+$('#ln').onclick=()=>{const v=prompt('Имя новой карты (буквы, цифры, - и _)',maps.length?'':'main');if(!v)return;const id=v.trim().replace(/[^\p{L}\p{N}_-]+/gu,'-').replace(/^-+|-+$/g,'');if(!id)return;if(maps.includes(id)){alert('Такая карта уже есть');return}maps.push(id);mto();openMap(id,true)};
 $('#sv').onclick=async()=>{if(!map){showList();return}const T=localStorage.getItem('a51tk');if(!T){alert('Нет токена: войдите через dev.html');return}
  st('сохраняю…');const u=API+'/'+encodeURIComponent(mid)+'.json';
  try{let sha;const r0=await fetch(u+'?ref=main',{cache:'no-store',headers:H()});if(r0.ok)sha=(await r0.json()).sha;
