@@ -67,5 +67,11 @@ async function show(t){
 }
 $('#tabs').onclick=e=>{const b=e.target.dataset.t;if(b)show(b)};
 $('#tk').onkeydown=e=>e.key==='Enter'&&login();
+/* полный экран редактора карт: на iPhone Fullscreen API для iframe нет, поэтому растягиваем рамку на весь экран */
+addEventListener('message',e=>{const f=$('#view iframe');
+  if(!f||e.source!==f.contentWindow||!e.data||e.data.a51fs!=='toggle')return;
+  const on=f.dataset.fs!=='1';f.dataset.fs=on?'1':'';
+  f.style.cssText=on?'position:fixed;inset:0;width:100vw;height:100dvh;z-index:99;border-radius:0;background:#0b0813':'height:82vh;background:#0b0813';
+});
 if(T)login();
 </script></body></html>
