@@ -1,5 +1,8 @@
 /* Общий код карт: ассеты 16x16, отрисовка, маркеры. Используют map-editor.html и map.html.
-   Значение клетки = id ассета + t*1000, где t = поворот (0..3, ×90° по часовой) + 4 если отзеркалено по горизонтали. */
+   Значение клетки = id ассета + t*1000, где t = поворот (0..3, ×90° по часовой) + 4 если отзеркалено по горизонтали.
+   map.draw["x,y"] = {pal,px} — клетка, нарисованная попиксельно (рисуется поверх ассета).
+   Маркер: x,y — это координаты ЦЕНТРА маркера минус 0.5 клетки. Целые x,y = центр клетки,
+   x=3.5,y=3.5 = стык четырёх клеток, дробные .25/.75 = угол внутри клетки. */
 (function(){
 const MT={coil:['⚡','Катушка'],wand:['🪄','Палочка'],item:['📦','Предмет'],mob:['👾','Моб'],place:['📍','Место'],exit:['🚪','Выход']};
 const h=(x,y)=>{let n=(x*374761393+y*668265263)|0;n=(n^(n>>>13))*1274126177|0;return((n^(n>>>16))>>>0)%100};
@@ -11,20 +14,22 @@ function defaults(){return[
  gen('Вода',4,['#1b3556','#285584','#5f95c4'],(x,y)=>((x+y*2)%8==0||(x*2+y)%11==0)&&h(x,y)<70?2:(h(x,y)<25?1:0)),
  gen('Трава',5,['#2c4527','#44763a','#6aa84f'],(x,y)=>h(x,y)<18?2:h(x,y)<45?1:0),
  gen('Тьма',6,['#000000'],()=>0)]}
-function newMap(w,h2){return{w,h:h2,assets:defaults(),cells:new Array(w*h2).fill(1),markers:[]}}
+function newMap(w,h2){return{w,h:h2,assets:defaults(),cells:new Array(w*h2).fill(1),markers:[],draw:{}}}
 function decode(a){const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');
  for(let i=0;i<256;i++){const k=a.px[i];if(k==='.')continue;g.fillStyle=a.pal[parseInt(k,36)]||'#f0f';g.fillRect(i%16,i>>4,1,1)}return c}
-function cache(m){m._c={};m.assets.forEach(a=>m._c[a.id]=decode(a))}
-function strip(m){return{w:m.w,h:m.h,assets:m.assets,cells:m.cells,markers:m.markers}}
+function cache(m){m._c={};m.assets.forEach(a=>m._c[a.id]=decode(a));m._d={};for(const k in (m.draw||{}))m._d[k]=decode(m.draw[k])}
+function strip(m){return{w:m.w,h:m.h,assets:m.assets,cells:m.cells,markers:m.markers,draw:m.draw||{}}}
 /* o: {z, ox, oy, grid, hide:Set типов, marks} */
 function draw(g,m,o){
  const cv=g.canvas,z=o.z,s=16*z;g.imageSmoothingEnabled=false;g.fillStyle='#07050c';g.fillRect(0,0,cv.width,cv.height);
  const X=x=>Math.round(o.ox+x*s),Y=y=>Math.round(o.oy+y*s);
  for(let y=0;y<m.h;y++){if(Y(y+1)<0||Y(y)>cv.height)continue;for(let x=0;x<m.w;x++){
-  if(X(x+1)<0||X(x)>cv.width)continue;const v=m.cells[y*m.w+x],c=m._c[v%1000];if(!c)continue;
-  const t=(v/1000)|0,w=X(x+1)-X(x),hh=Y(y+1)-Y(y);
-  if(!t){g.drawImage(c,X(x),Y(y),w,hh);continue}
-  g.save();g.translate(X(x)+w/2,Y(y)+hh/2);if(t>>2)g.scale(-1,1);g.rotate((t&3)*Math.PI/2);g.drawImage(c,-w/2,-hh/2,w,hh);g.restore()}}
+  if(X(x+1)<0||X(x)>cv.width)continue;const v=m.cells[y*m.w+x],c=m._c[v%1000],d=m._d&&m._d[x+','+y];if(!c&&!d)continue;
+  const w=X(x+1)-X(x),hh=Y(y+1)-Y(y);
+  if(c){const t=(v/1000)|0;
+   if(!t)g.drawImage(c,X(x),Y(y),w,hh);
+   else{g.save();g.translate(X(x)+w/2,Y(y)+hh/2);if(t>>2)g.scale(-1,1);g.rotate((t&3)*Math.PI/2);g.drawImage(c,-w/2,-hh/2,w,hh);g.restore()}}
+  if(d)g.drawImage(d,X(x),Y(y),w,hh)}}
  if(o.grid){g.strokeStyle='rgba(255,255,255,.15)';g.lineWidth=1;g.beginPath();
   for(let x=0;x<=m.w;x++){g.moveTo(X(x)+.5,Y(0));g.lineTo(X(x)+.5,Y(m.h))}
   for(let y=0;y<=m.h;y++){g.moveTo(X(0),Y(y)+.5);g.lineTo(X(m.w),Y(y)+.5)}g.stroke()}
