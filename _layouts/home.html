@@ -2,6 +2,8 @@
 layout: default
 ---
 {% assign im = '/images/' | relative_url %}
+{% comment %}Карты: все файлы data/maps/*.json. Список собирается при сборке сайта, новые карты из редактора появляются сами.{% endcomment %}
+{% assign mapfiles = site.static_files | where_exp: 'f', "f.path contains '/data/maps/'" | where: 'extname', '.json' %}
 <header class="nav"><div class="wrap">
   <b>Зона 51</b>
   <div><a class="pill" href="#sections">Разделы</a><a class="pill fill" href="#news">Новости</a><a class="pill" href="{{ '/work.html' | relative_url }}">Работа</a><a class="pill" href="{{ '/ads.html' | relative_url }}">Реклама</a></div>
@@ -24,6 +26,21 @@ layout: default
     <a class="tile" href="{{ '/other.html' | relative_url }}"><div class="t"><h3>Склад. Прочие предметы.</h3><p>Вспомогательные ресурсы, логи исследований и экипировка Старой Зоны.</p></div><img src="{{ im }}Screenshot_20261005_180528.avif" alt="Склад" loading="lazy" decoding="async"></a>
     <a class="tile" href="{{ '/places.html' | relative_url }}"><div class="t"><h3>Места. Что где находится.</h3><p>Локации Зоны 51 и как туда добраться.</p></div><img src="{{ im }}places.avif" alt="Места" loading="lazy" decoding="async"></a>
     <a class="tile" href="{{ '/mobs.html' | relative_url }}"><div class="t"><h3>Мобы. Кто опасен.</h3><p>Обитатели Зоны: где встречаются и чем грозят.</p></div><img src="{{ im }}mobs.avif" alt="Мобы" loading="lazy" decoding="async"></a>
+  </div>
+</div></section>
+
+<section id="maps"><div class="wrap">
+  <div class="head"><h2>Интерактивная карта.</h2><a class="link" href="{{ '/map.html' | relative_url }}">Открыть ›</a></div>
+  <div style="background:var(--panel-hi);border:1px solid var(--line);border-radius:var(--r);padding:18px 24px;max-width:980px;margin:0 auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+      <span style="color:var(--ink-soft);min-width:0;flex:1 1 240px">Карты Зоны 51 с отметками катушек, палочек, предметов, мобов и мест. Нажмите на отметку, чтобы узнать подробности.</span>
+      <a class="btn" href="{{ '/map.html' | relative_url }}">🗺️ Открыть карту</a>
+    </div>
+    {% if mapfiles.size > 0 %}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">
+      {% for f in mapfiles %}<a class="pill" href="{{ '/map.html' | relative_url }}?m={{ f.basename | uri_escape }}">🗺️ {{ f.basename }}</a>{% endfor %}
+    </div>
+    {% endif %}
   </div>
 </div></section>
 
