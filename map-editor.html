@@ -1,28 +1,52 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Редактор карт</title>
 <style>
 :root{--bg:#0b0813;--card:#1b1625;--ac:#9b5cff;--mut:#b9a6ff}
 *{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:var(--bg);color:#fff;font:14px system-ui,sans-serif}
+[hidden]{display:none!important}
 .row{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:var(--card);align-items:center}
 button,select,input{font:inherit;padding:8px 11px;border-radius:10px;border:1px solid #4a3a8a;background:#0e0b16;color:#fff;transition:background .2s,transform .15s}
 button:active{transform:scale(.94)}button.on{background:var(--ac);border-color:var(--ac)}
 input[type=text]{width:110px}#wrap{flex:1;min-height:0;position:relative}canvas#cv{width:100%;height:100%;display:block;touch-action:none}
+#top,#bot{flex:none}
 #pal{display:flex;gap:6px;overflow-x:auto;padding:6px;background:var(--card)}#pal canvas{width:42px;height:42px;flex:none;border:2px solid #4a3a8a;border-radius:6px;image-rendering:pixelated}#pal canvas.on{border-color:#fff}
 #st{color:var(--mut);font-size:12px;padding:0 6px}
 .mod{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9}.mod.show{display:flex}
 .box{background:var(--card);border-radius:16px;padding:12px;max-width:360px;width:96%;max-height:90vh;overflow:auto}#ac{width:100%;aspect-ratio:1;image-rendering:pixelated;touch-action:none;background:#222;border-radius:8px}
 #sw{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}#sw i{width:28px;height:28px;border-radius:6px;border:2px solid #4a3a8a}#sw i.on{border-color:#fff}
 #lb button{display:block;width:100%;text-align:left;margin:5px 0}
+/* ===== полноэкранный режим: поле на весь экран, панели — тонкие полупрозрачные поверх ===== */
+#hd,#fab{display:none}
+body.fs{overflow:hidden}
+body.fs #wrap{position:fixed;inset:0;z-index:0}
+body.fs #top,body.fs #bot{position:fixed;left:0;right:0;z-index:5;background:rgba(14,11,22,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+body.fs #top{top:0;padding-top:env(safe-area-inset-top,0px)}
+body.fs #bot{bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+body.fs .row,body.fs #pal{background:none;flex-wrap:nowrap;overflow-x:auto;padding:3px 4px;gap:3px}
+body.fs .row button{flex:none;padding:6px 9px;border-radius:8px}
+body.fs .row select,body.fs .row input{flex:none;padding:6px 8px}
+body.fs .t,body.fs .hint{display:none}
+body.fs #pal canvas{width:34px;height:34px}
+body.fs #hd{display:inline-block}
+body.fs #st{position:absolute;top:100%;left:6px;margin-top:4px;padding:2px 8px;background:rgba(0,0,0,.65);border-radius:8px;pointer-events:none}
+body.fs #st:empty{display:none}
+body.fs.noui #top,body.fs.noui #bot{display:none}
+body.fs.noui #fab{display:flex;position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:6px;z-index:6;gap:4px}
+#fab button{background:rgba(14,11,22,.7);padding:6px 10px;border-radius:8px}
 </style></head><body>
+<div id="top">
 <div class="row" id="tools">
-<button data-tl="set" class="on">🖌 Поставить</button><button data-tl="erase">🧽 Стереть</button><button data-tl="edit">✏️ Править</button>
-<button data-tl="mark">📍 Маркер</button><button data-tl="unmark">❌ Маркер</button><button data-tl="hand">✋ Двигать</button></div>
-<div class="row"><button id="bl">📂 <span id="cn">Карты</span></button><button id="bg" class="on">▦ Сетка</button><button id="bm" class="on">👁 Маркеры</button><button id="fs">⛶ На весь экран</button><button id="sz">Размер</button><button id="sv" style="background:#2e8b57">💾 Сохранить</button><span id="st"></span></div>
+<button data-tl="set" class="on" title="Поставить">🖌 <span class="t">Поставить</span></button><button data-tl="erase" title="Стереть">🧽 <span class="t">Стереть</span></button><button data-tl="edit" title="Править">✏️ <span class="t">Править</span></button>
+<button data-tl="mark" title="Маркер">📍 <span class="t">Маркер</span></button><button data-tl="unmark" title="Убрать маркер">❌ <span class="t">Маркер</span></button><button data-tl="hand" title="Двигать">✋ <span class="t">Двигать</span></button></div>
+<div class="row"><button id="bl" title="Карты">📂 <span id="cn" class="t">Карты</span></button><button id="bg" class="on" title="Сетка">▦ <span class="t">Сетка</span></button><button id="bm" class="on" title="Маркеры">👁 <span class="t">Маркеры</span></button><button id="fs" title="Полный экран">⛶ <span class="t">На весь экран</span></button><button id="sz" title="Размер карты">📐 <span class="t">Размер</span></button><button id="sv" style="background:#2e8b57" title="Сохранить">💾 <span class="t">Сохранить</span></button><button id="hd" title="Скрыть панели">🔽</button><span id="st"></span></div>
 <div class="row" id="mrow" hidden><select id="mt"></select><input id="mn" type="text" placeholder="Название"><input id="ml" type="text" placeholder="Ссылка (необяз.)"><select id="mto"></select></div>
+</div>
 <div id="wrap"><canvas id="cv"></canvas></div>
-<div class="row"><button id="rot">↻ Поворот: 0°</button><button id="flp">⇆ Зеркало: нет</button><small style="color:var(--mut)">применяются при «Поставить»; в «Двигать» масштаб двумя пальцами</small></div>
+<div id="fab"><button id="sh" title="Показать панели">🔼 Меню</button><button id="fx" title="Выйти из полного экрана">⛶</button></div>
+<div id="bot">
+<div class="row"><button id="rot" title="Поворот">↻ <span class="t">Поворот: </span><span id="rv">0°</span></button><button id="flp" title="Зеркало">⇆ <span class="t">Зеркало: </span><span id="fv">нет</span></button><button id="na" title="Новый ассет">➕ <span class="t">Новый ассет</span></button><button id="ea" title="Править ассет">🎨 <span class="t">Править ассет</span></button><small class="hint" style="color:var(--mut)">применяются при «Поставить»; в «Двигать» масштаб двумя пальцами</small></div>
 <div id="pal"></div>
-<div class="row"><button id="na">➕ Новый ассет</button><button id="ea">✏️ Править ассет</button></div>
+</div>
 <div id="ed" class="mod"><div class="box"><canvas id="ac" width="16" height="16"></canvas><div id="sw"></div>
 <div class="row" style="background:none;padding:0"><button id="au">↩️ Отмена</button><button data-at="pen" class="on">✏️</button><button data-at="era">🧽</button><button data-at="fill">🪣</button><button data-at="pick">💉 Пипетка</button><input id="cp" type="color" value="#ff0000" style="width:48px;padding:2px"><input id="an" type="text" placeholder="Название"></div>
 <div class="row" style="background:none;padding:6px 0 0"><button data-tf="cw">↻ 90°</button><button data-tf="ccw">↺ 90°</button><button data-tf="h">⇆ Зеркало</button><button data-tf="v">⇅ Зеркало</button></div>
@@ -40,13 +64,24 @@ function draw(){if(!map)return;MC.draw(g,map,{z,ox,oy,grid,marks})}
 function changed(){dirty=true;st('есть несохранённые изменения');try{localStorage.setItem('a51map:'+mid,JSON.stringify(MC.strip(map)))}catch{}draw()}
 function pal(){const p=$('#pal');p.innerHTML='';MC.cache(map);map.assets.forEach(a=>{const c=document.createElement('canvas');c.width=c.height=16;c.title=a.name;c.getContext('2d').drawImage(map._c[a.id],0,0);if(a.id===cur)c.className='on';c.onclick=()=>{cur=a.id;setTool('set');pal()};p.appendChild(c)})}
 function setTool(t){tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));$('#mrow').hidden=t!=='mark'}
-$('#tools').onclick=e=>{if(e.target.dataset.tl)setTool(e.target.dataset.tl)};
-$('#bg').onclick=e=>{grid=!grid;e.target.classList.toggle('on',grid);draw()};
-$('#bm').onclick=e=>{marks=!marks;e.target.classList.toggle('on',marks);draw()};
-$('#rot').onclick=()=>{rot=(rot+1)%4;$('#rot').textContent='↻ Поворот: '+rot*90+'°'};
-$('#flp').onclick=()=>{flip^=1;$('#flp').textContent='⇆ Зеркало: '+(flip?'да':'нет')};
-/* полный экран: внутри dev.html (iframe) просим родителя растянуть рамку, иначе используем Fullscreen API */
-$('#fs').onclick=()=>{if(parent!==window)parent.postMessage({a51fs:'toggle'},'*');else if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+$('#tools').onclick=e=>{const b=e.target.closest('[data-tl]');if(b)setTool(b.dataset.tl)};
+$('#bg').onclick=e=>{grid=!grid;e.currentTarget.classList.toggle('on',grid);draw()};
+$('#bm').onclick=e=>{marks=!marks;e.currentTarget.classList.toggle('on',marks);draw()};
+$('#rot').onclick=()=>{rot=(rot+1)%4;$('#rv').textContent=rot*90+'°'};
+$('#flp').onclick=()=>{flip^=1;$('#fv').textContent=flip?'да':'нет'};
+/* полный экран: поле занимает весь экран, панели сжимаются в тонкие полосы (класс body.fs); кнопка 🔽 прячет их совсем.
+   внутри dev.html (iframe) просим родителя растянуть рамку, иначе используем Fullscreen API */
+let fsOn=false;
+function setFs(on){fsOn=on;document.body.classList.toggle('fs',on);if(!on)document.body.classList.remove('noui');fit();setTimeout(fit,80);setTimeout(fit,350)}
+function toggleFs(){const on=!fsOn;
+ if(parent!==window)parent.postMessage({a51fs:'toggle'},'*');
+ else if(on){const d=document.documentElement;if(d.requestFullscreen)d.requestFullscreen().catch(()=>{})}
+ else if(document.fullscreenElement)document.exitFullscreen();
+ setFs(on)}
+$('#fs').onclick=toggleFs;$('#fx').onclick=toggleFs;
+$('#hd').onclick=()=>{document.body.classList.add('noui');fit();setTimeout(fit,80)};
+$('#sh').onclick=()=>{document.body.classList.remove('noui');fit();setTimeout(fit,80)};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn&&parent===window)setFs(false)});
 function zoom(f,c){const n=Math.max(.5,Math.min(8,z*f));ox=c[0]-(c[0]-ox)*n/z;oy=c[1]-(c[1]-oy)*n/z;z=n}
 $('#sz').onclick=()=>{if(!map)return;const v=prompt('Размер карты, ширина×высота (сейчас '+map.w+'×'+map.h+')',map.w+'x'+map.h);if(!v)return;const m=v.match(/(\d+)\D+(\d+)/);if(!m)return;const w=Math.min(128,+m[1]),h=Math.min(128,+m[2]),c=new Array(w*h).fill(0);
  for(let y=0;y<Math.min(h,map.h);y++)for(let x=0;x<Math.min(w,map.w);x++)c[y*w+x]=map.cells[y*map.w+x];map.w=w;map.h=h;map.cells=c;map.markers=map.markers.filter(k=>k.x<w&&k.y<h);changed()};
