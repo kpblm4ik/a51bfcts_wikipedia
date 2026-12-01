@@ -1,0 +1,33 @@
+/* Общий код карт: ассеты 16x16, отрисовка, маркеры. Используют map-editor.html и map.html */
+(function(){
+const MT={coil:['⚡','Катушка'],wand:['🪄','Палочка'],item:['📦','Предмет'],mob:['👾','Моб'],place:['📍','Место'],exit:['🚪','Выход']};
+const h=(x,y)=>{let n=(x*374761393+y*668265263)|0;n=(n^(n>>>13))*1274126177|0;return((n^(n>>>16))>>>0)%100};
+function gen(name,id,pal,f){let px='';for(let y=0;y<16;y++)for(let x=0;x<16;x++){const v=f(x,y);px+=typeof v==='number'?v.toString(36):v}return{id,name,pal,px}}
+function defaults(){return[
+ gen('Пол',1,['#3b3b42','#26262c','#4c4c55'],(x,y)=>(y%8==0||(x+(y>>3&1)*4)%8==0)?1:(h(x,y)<12?2:0)),
+ gen('Стена',2,['#6e685a','#4a453b','#8c8575','#25221d'],(x,y)=>y>=14?3:(y%7==6||(x+((y/7|0)%2)*5)%10==9)?1:y%7==0?2:(h(x,y)<10?1:0)),
+ gen('Дверь',3,['#3b3b42','#7a4a22','#a06b36','#3d2410','#e0b84c'],(x,y)=>(x<2||x>13)?0:(y<1||x==2||x==13||x==7||x==8)?3:(x==11&&y==8)?4:(h(x,y)<20?2:1)),
+ gen('Вода',4,['#1b3556','#285584','#5f95c4'],(x,y)=>((x+y*2)%8==0||(x*2+y)%11==0)&&h(x,y)<70?2:(h(x,y)<25?1:0)),
+ gen('Трава',5,['#2c4527','#44763a','#6aa84f'],(x,y)=>h(x,y)<18?2:h(x,y)<45?1:0),
+ gen('Тьма',6,['#000000'],()=>0)]}
+function newMap(w,h2){return{w,h:h2,assets:defaults(),cells:new Array(w*h2).fill(1),markers:[]}}
+function decode(a){const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');
+ for(let i=0;i<256;i++){const k=a.px[i];if(k==='.')continue;g.fillStyle=a.pal[parseInt(k,36)]||'#f0f';g.fillRect(i%16,i>>4,1,1)}return c}
+function cache(m){m._c={};m.assets.forEach(a=>m._c[a.id]=decode(a))}
+function strip(m){return{w:m.w,h:m.h,assets:m.assets,cells:m.cells,markers:m.markers}}
+/* o: {z, ox, oy, grid, hide:Set типов, marks} */
+function draw(g,m,o){
+ const cv=g.canvas,z=o.z,s=16*z;g.imageSmoothingEnabled=false;g.fillStyle='#07050c';g.fillRect(0,0,cv.width,cv.height);
+ const X=x=>Math.round(o.ox+x*s),Y=y=>Math.round(o.oy+y*s);
+ for(let y=0;y<m.h;y++){if(Y(y+1)<0||Y(y)>cv.height)continue;for(let x=0;x<m.w;x++){
+  if(X(x+1)<0||X(x)>cv.width)continue;const c=m._c[m.cells[y*m.w+x]];if(c)g.drawImage(c,X(x),Y(y),X(x+1)-X(x),Y(y+1)-Y(y))}}
+ if(o.grid){g.strokeStyle='rgba(255,255,255,.15)';g.lineWidth=1;g.beginPath();
+  for(let x=0;x<=m.w;x++){g.moveTo(X(x)+.5,Y(0));g.lineTo(X(x)+.5,Y(m.h))}
+  for(let y=0;y<=m.h;y++){g.moveTo(X(0),Y(y)+.5);g.lineTo(X(m.w),Y(y)+.5)}g.stroke()}
+ if(o.marks!==false){const r=Math.max(9,s*.42);g.textAlign='center';g.textBaseline='middle';g.font=Math.round(r*1.15)+'px system-ui,sans-serif';
+  m.markers.forEach(k=>{if(o.hide&&o.hide.has(k.t))return;const cx=o.ox+(k.x+.5)*s,cy=o.oy+(k.y+.5)*s;
+   g.beginPath();g.arc(cx,cy,r,0,7);g.fillStyle='rgba(20,12,35,.88)';g.fill();g.lineWidth=2;g.strokeStyle='#9b5cff';g.stroke();
+   g.fillStyle='#fff';g.fillText((MT[k.t]||MT.place)[0],cx,cy+1)})}
+}
+window.MC={MT,newMap,cache,strip,draw,decode,defaults};
+})();

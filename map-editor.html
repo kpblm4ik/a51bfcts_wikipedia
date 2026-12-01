@@ -1,0 +1,87 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Редактор карт</title>
+<style>
+:root{--bg:#0b0813;--card:#1b1625;--ac:#9b5cff;--mut:#b9a6ff}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:var(--bg);color:#fff;font:14px system-ui,sans-serif}
+.row{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:var(--card);align-items:center}
+button,select,input{font:inherit;padding:8px 11px;border-radius:10px;border:1px solid #4a3a8a;background:#0e0b16;color:#fff;transition:background .2s,transform .15s}
+button:active{transform:scale(.94)}button.on{background:var(--ac);border-color:var(--ac)}
+input[type=text]{width:110px}#wrap{flex:1;min-height:0;position:relative}canvas#cv{width:100%;height:100%;display:block;touch-action:none}
+#pal{display:flex;gap:6px;overflow-x:auto;padding:6px;background:var(--card)}#pal canvas{width:42px;height:42px;flex:none;border:2px solid #4a3a8a;border-radius:6px;image-rendering:pixelated}#pal canvas.on{border-color:#fff}
+#st{color:var(--mut);font-size:12px;padding:0 6px}
+#ed{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9}#ed.show{display:flex}
+#edb{background:var(--card);border-radius:16px;padding:12px;max-width:360px;width:96%}#ac{width:100%;aspect-ratio:1;image-rendering:pixelated;touch-action:none;background:#222;border-radius:8px}
+#sw{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}#sw i{width:28px;height:28px;border-radius:6px;border:2px solid #4a3a8a}#sw i.on{border-color:#fff}
+</style></head><body>
+<div class="row" id="tools">
+<button data-tl="set" class="on">🖌 Поставить</button><button data-tl="erase">🧽 Стереть</button><button data-tl="edit">✏️ Править</button>
+<button data-tl="mark">📍 Маркер</button><button data-tl="unmark">❌ Маркер</button><button data-tl="hand">✋ Двигать</button></div>
+<div class="row"><button id="bg" class="on">▦ Сетка</button><button id="bm" class="on">👁 Маркеры</button><button id="zi">＋</button><button id="zo">－</button><button id="sz">Размер</button><button id="sv" style="background:#2e8b57">💾 Сохранить</button><span id="st"></span></div>
+<div class="row" id="mrow" hidden><select id="mt"></select><input id="mn" type="text" placeholder="Название"><input id="ml" type="text" placeholder="Ссылка (необяз.)"></div>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<div id="pal"></div>
+<div class="row"><button id="na">➕ Новый ассет</button><button id="ea">✏️ Править ассет</button></div>
+<div id="ed"><div id="edb"><canvas id="ac" width="16" height="16"></canvas><div id="sw"></div>
+<div class="row" style="background:none;padding:0"><button data-at="pen" class="on">✏️</button><button data-at="era">🧽</button><button data-at="fill">🪣</button><input id="cp" type="color" value="#ff0000" style="width:48px;padding:2px"><input id="an" type="text" placeholder="Название"></div>
+<div class="row" style="background:none;padding:6px 0 0"><button id="as" class="on">Сохранить</button><button id="ac2">Как новый</button><button id="ad">Удалить</button><button id="ax">Закрыть</button></div></div></div>
+<script src="js/map-core.js"></script>
+<script>
+const $=s=>document.querySelector(s),REPO='kpblm4ik/a51bfcts_wikipedia',URL_='https://api.github.com/repos/'+REPO+'/contents/data/map.json';
+let map,tool='set',cur=1,z=3,ox=10,oy=10,grid=true,marks=true,down=false,last,dirty=false;
+const cv=$('#cv'),g=cv.getContext('2d');
+$('#mt').innerHTML=Object.entries(MC.MT).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('');
+function st(t){$('#st').textContent=t}
+function fit(){const r=$('#wrap').getBoundingClientRect();cv.width=r.width;cv.height=r.height;draw()}
+function draw(){if(!map)return;MC.draw(g,map,{z,ox,oy,grid,marks})}
+function changed(){dirty=true;st('есть несохранённые изменения');try{localStorage.setItem('a51map',JSON.stringify(MC.strip(map)))}catch{}draw()}
+function pal(){const p=$('#pal');p.innerHTML='';MC.cache(map);map.assets.forEach(a=>{const c=document.createElement('canvas');c.width=c.height=16;c.title=a.name;c.getContext('2d').drawImage(map._c[a.id],0,0);if(a.id===cur)c.className='on';c.onclick=()=>{cur=a.id;setTool('set');pal()};p.appendChild(c)})}
+function setTool(t){tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));$('#mrow').hidden=t!=='mark'}
+$('#tools').onclick=e=>{if(e.target.dataset.tl)setTool(e.target.dataset.tl)};
+$('#bg').onclick=e=>{grid=!grid;e.target.classList.toggle('on',grid);draw()};
+$('#bm').onclick=e=>{marks=!marks;e.target.classList.toggle('on',marks);draw()};
+$('#zi').onclick=()=>{z=Math.min(8,z+.5);draw()};$('#zo').onclick=()=>{z=Math.max(.5,z-.5);draw()};
+$('#sz').onclick=()=>{const v=prompt('Размер карты, ширина×высота (сейчас '+map.w+'×'+map.h+')',map.w+'x'+map.h);if(!v)return;const m=v.match(/(\d+)\D+(\d+)/);if(!m)return;const w=Math.min(128,+m[1]),h=Math.min(128,+m[2]),c=new Array(w*h).fill(0);
+ for(let y=0;y<Math.min(h,map.h);y++)for(let x=0;x<Math.min(w,map.w);x++)c[y*w+x]=map.cells[y*map.w+x];map.w=w;map.h=h;map.cells=c;map.markers=map.markers.filter(k=>k.x<w&&k.y<h);changed()};
+function cell(e){const r=cv.getBoundingClientRect(),s=16*z;return[Math.floor((e.clientX-r.left-ox)/s),Math.floor((e.clientY-r.top-oy)/s)]}
+function mAt(x,y){return map.markers.findIndex(k=>k.x===x&&k.y===y)}
+function act(e,first){const[x,y]=cell(e);if(x<0||y<0||x>=map.w||y>=map.h)return;const i=y*map.w+x,k=mAt(x,y);
+ if(tool==='set')map.cells[i]=cur;else if(tool==='erase')map.cells[i]=0;
+ else if(!first)return;
+ else if(tool==='edit'){if(k>=0){const m=map.markers[k],n=prompt('Название',m.n||'');if(n===null)return;m.n=n;const l=prompt('Ссылка',m.l||'');if(l!==null)m.l=l}else openAsset(map.cells[i])}
+ else if(tool==='mark'){if(k>=0)map.markers.splice(k,1);map.markers.push({x,y,t:$('#mt').value,n:$('#mn').value,l:$('#ml').value})}
+ else if(tool==='unmark'){if(k>=0)map.markers.splice(k,1)}
+ changed()}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);down=true;last=[e.clientX,e.clientY];if(tool!=='hand')act(e,true)};
+cv.onpointermove=e=>{if(!down)return;if(tool==='hand'){ox+=e.clientX-last[0];oy+=e.clientY-last[1];last=[e.clientX,e.clientY];draw()}else if(tool==='set'||tool==='erase')act(e,false)};
+cv.onpointerup=()=>down=false;
+cv.onwheel=e=>{e.preventDefault();z=Math.max(.5,Math.min(8,z*(e.deltaY<0?1.15:.87)));draw()};
+/* ассет-редактор */
+let px=[],pc='#ffffff',at='pen',eid=0;const ac=$('#ac'),ag=ac.getContext('2d');
+const COL=['#000000','#ffffff','#3b3b42','#6e685a','#8c8575','#7a4a22','#a06b36','#e0b84c','#c83c3c','#e8863a','#44763a','#6aa84f','#285584','#5f95c4','#7a4ac8','#d86ab0'];
+function swr(){$('#sw').innerHTML=COL.map(c=>`<i data-c="${c}" style="background:${c}" class="${c===pc?'on':''}"></i>`).join('')}
+$('#sw').onclick=e=>{if(e.target.dataset.c){pc=e.target.dataset.c;at='pen';atb();swr()}};$('#cp').oninput=e=>{pc=e.target.value;at='pen';atb();swr()};
+function atb(){document.querySelectorAll('[data-at]').forEach(b=>b.classList.toggle('on',b.dataset.at===at))}
+document.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{at=b.dataset.at;atb()});
+function adraw(){ag.clearRect(0,0,16,16);px.forEach((c,i)=>{if(c){ag.fillStyle=c;ag.fillRect(i%16,i>>4,1,1)}})}
+function openAsset(id){const a=map.assets.find(a=>a.id===id);eid=a?a.id:0;px=new Array(256).fill('');if(a)for(let i=0;i<256;i++){const k=a.px[i];if(k!=='.')px[i]=a.pal[parseInt(k,36)]}$('#an').value=a?a.name:'Новый ассет';swr();adraw();$('#ed').classList.add('show')}
+function ptr(e){const r=ac.getBoundingClientRect();return Math.floor((e.clientX-r.left)/r.width*16)+Math.floor((e.clientY-r.top)/r.height*16)*16}
+function flood(i,to){const f=px[i];if(f===to)return;const q=[i];while(q.length){const j=q.pop();if(px[j]!==f)continue;px[j]=to;const x=j%16;if(x>0)q.push(j-1);if(x<15)q.push(j+1);if(j>15)q.push(j-16);if(j<240)q.push(j+16)}}
+let ad=false;function apx(e){const i=ptr(e);if(i<0||i>255)return;if(at==='fill')flood(i,pc);else px[i]=at==='pen'?pc:'';adraw()}
+ac.onpointerdown=e=>{ac.setPointerCapture(e.pointerId);ad=true;apx(e)};ac.onpointermove=e=>{if(ad&&at!=='fill')apx(e)};ac.onpointerup=()=>ad=false;
+function pack(id){const pl=[];let s='';for(const c of px){if(!c){s+='.';continue}let k=pl.indexOf(c);if(k<0){pl.push(c);k=pl.length-1}s+=k.toString(36)}if(pl.length>36){alert('Максимум 36 цветов в ассете');return null}return{id,name:$('#an').value||'Ассет',pal:pl,px:s}}
+$('#as').onclick=()=>{const a=pack(eid||Math.max(0,...map.assets.map(a=>a.id))+1);if(!a)return;const i=map.assets.findIndex(x=>x.id===a.id);if(i>=0)map.assets[i]=a;else{map.assets.push(a);cur=a.id}$('#ed').classList.remove('show');pal();changed()};
+$('#ac2').onclick=()=>{const a=pack(Math.max(0,...map.assets.map(a=>a.id))+1);if(!a)return;map.assets.push(a);cur=a.id;$('#ed').classList.remove('show');pal();changed()};
+$('#ad').onclick=()=>{if(!eid||!confirm('Удалить ассет? Клетки с ним станут пустыми.'))return;map.assets=map.assets.filter(a=>a.id!==eid);map.cells=map.cells.map(c=>c===eid?0:c);cur=map.assets[0]?map.assets[0].id:0;$('#ed').classList.remove('show');pal();changed()};
+$('#ax').onclick=()=>$('#ed').classList.remove('show');
+$('#na').onclick=()=>openAsset(0);$('#ea').onclick=()=>openAsset(cur);
+/* сохранение в репозиторий */
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+$('#sv').onclick=async()=>{const T=localStorage.getItem('a51tk');if(!T){alert('Нет токена: войдите через dev.html');return}
+ const H={Authorization:'Bearer '+T,Accept:'application/vnd.github+json'};st('сохраняю…');
+ try{let sha;const r0=await fetch(URL_+'?ref=main',{cache:'no-store',headers:H});if(r0.ok)sha=(await r0.json()).sha;
+  const r=await fetch(URL_,{method:'PUT',headers:H,body:JSON.stringify({message:'Карта: обновление',content:b64(JSON.stringify(MC.strip(map))),sha,branch:'main'})});
+  if(!r.ok)throw r.status;dirty=false;st('сохранено ✓ (сайт обновится через 1–2 мин)')}catch(e){st('ошибка сохранения: '+e)}};
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});addEventListener('resize',fit);
+(async()=>{try{const r=await fetch('data/map.json?t='+Date.now());if(!r.ok)throw 0;map=await r.json()}catch{try{map=JSON.parse(localStorage.getItem('a51map'))}catch{}}
+ if(!map||!map.cells)map=MC.newMap(32,24);pal();fit()})();
+</script></body></html>
