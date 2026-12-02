@@ -19,15 +19,16 @@ input[type=text]{width:110px}#wrap{flex:1;min-height:0;position:relative}canvas#
 #lb button{display:block;width:100%;text-align:left;margin:5px 0}
 /* ===== полноэкранный режим: поле на весь экран, панели — тонкие полупрозрачные поверх ===== */
 /* backdrop-filter убран: на iPhone/Safari он мешает перерисовке canvas под панелями (рисунок появлялся только после смены кнопки) */
+/* правила для строк ограничены панелями #top/#bot, чтобы строки в окнах (редактор ассета, переходы) продолжали переноситься */
 #hd,#fab{display:none}
 body.fs{overflow:hidden}
 body.fs #wrap{position:fixed;inset:0;z-index:0}
 body.fs #top,body.fs #bot{position:fixed;left:0;right:0;z-index:5;background:rgba(14,11,22,.88)}
 body.fs #top{top:0;padding-top:env(safe-area-inset-top,0px)}
 body.fs #bot{bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
-body.fs .row,body.fs #pal{background:none;flex-wrap:nowrap;overflow-x:auto;padding:3px 4px;gap:3px}
-body.fs .row button{flex:none;padding:6px 9px;border-radius:8px}
-body.fs .row select,body.fs .row input{flex:none;padding:6px 8px}
+body.fs #top .row,body.fs #bot .row,body.fs #pal{background:none;flex-wrap:nowrap;overflow-x:auto;padding:3px 4px;gap:3px}
+body.fs #top .row button,body.fs #bot .row button{flex:none;padding:6px 9px;border-radius:8px}
+body.fs #top .row select,body.fs #top .row input,body.fs #bot .row select,body.fs #bot .row input{flex:none;padding:6px 8px}
 body.fs .t,body.fs .hint{display:none}
 body.fs #pal canvas{width:34px;height:34px}
 body.fs #psw i{width:22px;height:22px}
@@ -54,6 +55,9 @@ body.fs.noui #fab{display:flex;position:fixed;top:calc(6px + env(safe-area-inset
 </div>
 <div id="ed" class="mod"><div class="box"><canvas id="ac" width="16" height="16"></canvas><div id="sw"></div>
 <div class="row" style="background:none;padding:0"><button id="au">↩️ Отмена</button><button data-at="pen" class="on">✏️</button><button data-at="era">🧽</button><button data-at="fill">🪣</button><button data-at="pick">💉 Пипетка</button><input id="cp" type="color" value="#ff0000" style="width:48px;padding:2px"><input id="an" type="text" placeholder="Название"></div>
+<div class="row" style="background:none;padding:6px 0 0"><button data-at="lit" title="Осветлить пиксели кистью">☀ кистью</button><button data-at="drk" title="Затемнить пиксели кистью">🌑 кистью</button><button data-at="alp" title="Задать прозрачность пикселям кистью">◐ кистью</button></div>
+<div class="row" style="background:none;padding:6px 0 0"><button data-br="+" title="Осветлить весь ассет">☀ весь</button><button data-br="-" title="Затемнить весь ассет">🌑 весь</button><label>Сила <input id="abr" type="range" min="2" max="40" value="12" style="width:90px;padding:0"> <span id="abv">12%</span></label></div>
+<div class="row" style="background:none;padding:6px 0 0"><label>Прозрачность <input id="aop" type="range" min="5" max="100" value="50" style="width:100px;padding:0"> <span id="aov">50%</span></label><button id="aopall" title="Задать эту прозрачность всем пикселям ассета">◐ весь</button></div>
 <div class="row" style="background:none;padding:6px 0 0"><label>Статус: <select id="ast"><option value="">Без статуса</option><option value="floor">Пол (задний план)</option><option value="wall">Стена (передний план)</option></select></label></div>
 <div class="row" style="background:none;padding:6px 0 0"><button data-tf="cw">↻ 90°</button><button data-tf="ccw">↺ 90°</button><button data-tf="h">⇆ Зеркало</button><button data-tf="v">⇅ Зеркало</button><button id="gb">🌈 Переходы</button></div>
 <div class="row" style="background:none;padding:6px 0 0"><button id="as" class="on">Сохранить</button><button id="ac2">Как новый</button><button id="ad">Удалить</button><button id="ax">Закрыть</button></div></div></div>
@@ -168,13 +172,17 @@ function arrOf(k){const e=map.draw[k],a=new Array(256).fill('');if(e)for(let i=0
 function near(pl,c){const t=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));let b=0,bd=1e9;pl.forEach((p,j)=>{const d=[1,3,5].reduce((s,i,n)=>s+(parseInt(p.slice(i,i+2),16)-t[n])**2,0);if(d<bd){bd=d;b=j}});return b}
 function packArr(a){const pl=[];let s='',any=false;for(const c of a){if(!c){s+='.';continue}any=true;let j=pl.indexOf(c);if(j<0){if(pl.length>=36)j=near(pl,c);else{pl.push(c);j=pl.length-1}}s+=j.toString(36)}return any?{pal:pl,px:s}:null}
 function put(x,y,a){const k=x+','+y,e=packArr(a);if(!map._d)map._d={};if(e){map.draw[k]=e;map._d[k]=MC.decode(e)}else{delete map.draw[k];delete map._d[k]}}
+/* цвета бывают '#rrggbb' и '#rrggbbaa' (полупрозрачные); over — наложение t поверх b с учётом прозрачности */
+const alphaOf=c=>c&&c.length>7?parseInt(c.slice(7,9),16)/255:1;
+const rgb=c=>c.slice(0,7);
+function over(b,t){const ta=alphaOf(t);if(!b||ta>=1)return t;const ba=alphaOf(b),oa=ta+ba*(1-ta),tc=h2r(rgb(t)),bc=h2r(rgb(b)),c=tc.map((v,j)=>(v*ta+bc[j]*ba*(1-ta))/oa);return r2h(c)+(oa>=.999?'':Math.round(oa*255).toString(16).padStart(2,'0'))}
 /* раскладывает ассет значения v (с поворотом и зеркалом) по 256 пикселям arr поверх того, что там уже есть.
    порядок как в MC.draw: сначала поворот на r×90° по часовой, потом зеркало по горизонтали */
 function assetArr(v,arr){const a=assetOf(v);if(!a)return;const t=(v/1000)|0,r=t&3,f=t>>2;
- for(let sy=0;sy<16;sy++)for(let sx=0;sx<16;sx++){const ch=a.px[sy*16+sx];if(ch==='.')continue;let ax=sx,ay=sy;for(let n=0;n<r;n++){const nx=15-ay,ny=ax;ax=nx;ay=ny}if(f)ax=15-ax;arr[ay*16+ax]=a.pal[parseInt(ch,36)]}}
+ for(let sy=0;sy<16;sy++)for(let sx=0;sx<16;sx++){const ch=a.px[sy*16+sx];if(ch==='.')continue;let ax=sx,ay=sy;for(let n=0;n<r;n++){const nx=15-ay,ny=ax;ax=nx;ay=ny}if(f)ax=15-ax;const q=ay*16+ax;arr[q]=over(arr[q],a.pal[parseInt(ch,36)])}}
 /* цвета клетки (256 штук, '' = пусто) без изменения карты: задний слой, поверх основной, поверх нарисованные пиксели */
 function readCell(x,y){const k=x+','+y,arr=new Array(256).fill('');assetArr(map.under[k],arr);assetArr(map.cells[y*map.w+x],arr);
- if(map.draw[k])arrOf(k).forEach((c,i)=>{if(c)arr[i]=c});return arr}
+ if(map.draw[k])arrOf(k).forEach((c,i)=>{if(c)arr[i]=over(arr[i],c)});return arr}
 /* первый мазок по клетке «запекает» её слои в пиксели, дальше клетка редактируется как свой ассет */
 function bake(x,y){const arr=readCell(x,y);map.cells[y*map.w+x]=0;delete map.under[x+','+y];return arr}
 function pxAt(ax,ay,mode){if(ax<0||ay<0)return;const x=ax>>4,y=ay>>4;if(x>=map.w||y>=map.h)return;const arr=bake(x,y);arr[(ay&15)*16+(ax&15)]=mode==='pen'?pc:'';put(x,y,arr)}
@@ -182,12 +190,12 @@ function floodArr(a,i,to){const f=a[i];if(f===to)return;const q=[i];while(q.leng
 function line(x0,y0,x1,y1,f){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(;;){f(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
 /* цвет пикселя карты под пальцем (из данных, а не с экрана: сетка, маркеры и панели не влияют). undefined — мимо карты, '' — пустой пиксель */
 function colorAt(e){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z),x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;return readCell(x,y)[(ay&15)*16+(ax&15)]}
-/* пипетка: пустой пиксель → ластик */
-function pickAt(e){const c=colorAt(e);if(c===undefined)return;if(!c){pt='era';ptb();return}setCol(c)}
+/* пипетка: пустой пиксель → ластик; прозрачность цвета отбрасывается (окошко цвета её не хранит) */
+function pickAt(e){const c=colorAt(e);if(c===undefined)return;if(!c){pt='era';ptb();return}setCol(rgb(c))}
 /* «цвет с карты» из окна палитры переходов: окно прячется, следующее касание карты (в любом режиме) берёт цвет, окно возвращается */
 function gpStart(n){gp=n;gpEd=$('#ed').classList.contains('show');$('#ed').classList.remove('show');$('#gr').classList.remove('show');st('нажмите на карту — возьму цвет '+n)}
 function gpTake(e){const c=colorAt(e);if(c===undefined)return;if(!c){st('там пусто — нажмите на закрашенный пиксель');return}
- $('#g'+gp).value=c;gp=0;st('');if(gpEd)$('#ed').classList.add('show');openGr()}
+ $('#g'+gp).value=rgb(c);gp=0;st('');if(gpEd)$('#ed').classList.add('show');openGr()}
 function pxEvent(e,first){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z);
  if(pt==='pick'){if(first)pickAt(e);return}
  if(pt==='fill'){if(first){const x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;const a=bake(x,y);floodArr(a,(ay&15)*16+(ax&15),pc);put(x,y,a);changed()}return}
@@ -228,11 +236,20 @@ function adraw(){ag.clearRect(0,0,16,16);px.forEach((c,i)=>{if(c){ag.fillStyle=c
 function openAsset(id){if(!map)return;const a=map.assets.find(a=>a.id===id);eid=a?a.id:0;hist=[];px=new Array(256).fill('');if(a)for(let i=0;i<256;i++){const k=a.px[i];if(k!=='.')px[i]=a.pal[parseInt(k,36)]}$('#an').value=a?a.name:'Новый ассет';$('#ast').value=a&&a.st||'';swr();adraw();$('#ed').classList.add('show')}
 function ptr(e){const r=ac.getBoundingClientRect();return Math.floor((e.clientX-r.left)/r.width*16)+Math.floor((e.clientY-r.top)/r.height*16)*16}
 function flood(i,to){floodArr(px,i,to)}
-let ad=false;function apx(e){const i=ptr(e);if(i<0||i>255)return;
- if(at==='pick'){const c=px[i];if(c)setCol(c);else{at='era';atb()}return}
+/* затемнение/осветление и прозрачность: сила и прозрачность — ползунки в окне ассета */
+const abr=()=>(+$('#abr').value)/100,aop=()=>(+$('#aop').value)/100;
+function shade(c,f){const t=h2r(rgb(c));return r2h(t.map(v=>f>0?v+(255-v)*f:v*(1+f)))+c.slice(7)}
+function withAlpha(c,p){const b=rgb(c);return p>=1?b:b+Math.round(p*255).toString(16).padStart(2,'0')}
+$('#abr').oninput=()=>$('#abv').textContent=Math.round(abr()*100)+'%';
+$('#aop').oninput=()=>$('#aov').textContent=Math.round(aop()*100)+'%';
+document.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{snap();const f=(b.dataset.br==='+'?1:-1)*abr();px=px.map(c=>c?shade(c,f):c);adraw()});
+$('#aopall').onclick=()=>{snap();px=px.map(c=>c?withAlpha(c,aop()):c);adraw()};
+let ad=false;const seen=new Set();function apx(e){const i=ptr(e);if(i<0||i>255)return;
+ if(at==='pick'){const c=px[i];if(c)setCol(rgb(c));else{at='era';atb()}return}
+ if(at==='lit'||at==='drk'||at==='alp'){if(seen.has(i)||!px[i])return;seen.add(i);px[i]=at==='alp'?withAlpha(px[i],aop()):shade(px[i],(at==='lit'?1:-1)*abr());adraw();return}
  if(at==='fill')flood(i,pc);else px[i]=at==='pen'?pc:'';adraw()}
 function snap(){hist.push(px.slice());if(hist.length>60)hist.shift()}
-ac.onpointerdown=e=>{ac.setPointerCapture(e.pointerId);ad=true;if(at!=='pick')snap();apx(e)};
+ac.onpointerdown=e=>{ac.setPointerCapture(e.pointerId);ad=true;seen.clear();if(at!=='pick')snap();apx(e)};
 ac.onpointermove=e=>{if(ad&&at!=='fill'&&at!=='pick')apx(e)};ac.onpointerup=()=>ad=false;
 $('#au').onclick=()=>{if(hist.length){px=hist.pop();adraw()}};
 /* поворот и отзеркаливание пикселей ассета (с отменой) */
