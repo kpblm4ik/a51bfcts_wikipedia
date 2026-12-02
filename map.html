@@ -12,11 +12,14 @@ button:hover{background:rgba(155,92,255,.2)}button:active{transform:scale(.95)}b
 <header><b>🗺️ <span id="ttl">Интерактивная карта</span></b><a href="./">← На сайт</a></header>
 <div class="row"><button id="bg" class="on">▦ Сетка</button><button id="zi">＋</button><button id="zo">－</button><span id="flt" style="display:contents"></span></div>
 <div id="wrap"><canvas id="cv"></canvas><div id="pop"></div></div>
-<script src="js/map-core.js"></script>
+<script src="js/map-core.js?v=5"></script>
 <script>
 const $=s=>document.querySelector(s),cv=$('#cv'),g=cv.getContext('2d'),hide=new Set(),P=new Map();
 let map,z=3,ox=10,oy=10,grid=true,pd=0,moved=0;
-function draw(){if(map)MC.draw(g,map,{z,ox,oy,grid,hide})}
+function draw(){if(map)MC.draw(g,map,{z,ox,oy,grid,hide,t:performance.now()/1000})}
+MC.onimg=()=>draw();
+/* пути анимированы: если на карте есть путь, перерисовываем ~30 кадров в секунду (пока палец на карте — не трогаем) */
+let lf=0;(function loop(t){requestAnimationFrame(loop);if(!map||!(map.paths||[]).some(p=>p.pts&&p.pts.length>1)||document.hidden||P.size||t-lf<33)return;lf=t;draw()})(0);
 function fit(){const r=$('#wrap').getBoundingClientRect();cv.width=r.width;cv.height=r.height;draw()}
 function zoom(f,c){const n=Math.max(.5,Math.min(8,z*f));ox=c[0]-(c[0]-ox)*n/z;oy=c[1]-(c[1]-oy)*n/z;z=n}
 const mid=()=>{const a=[...P.values()];return[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2]},dist=()=>{const a=[...P.values()];return a.length<2?0:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])};
@@ -26,13 +29,20 @@ cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,
  else if(P.size==2){const r=cv.getBoundingClientRect(),d=dist(),m=mid();if(pd)zoom(d/pd,[m[0]-r.left,m[1]-r.top]);pd=d;moved+=9}draw()};
 cv.onpointerup=e=>{if(P.size==1&&moved<6)tap(e);P.delete(e.pointerId);pd=0};cv.onpointercancel=e=>P.delete(e.pointerId);
 cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoom(e.deltaY<0?1.15:.87,[e.clientX-r.left,e.clientY-r.top]);draw()};
-function tap(e){const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,s=16*z,rad=Math.max(12,s*.45);const pop=$('#pop');pop.style.display='none';
- for(const k of [...map.markers].reverse()){if(hide.has(k.t))continue;if(Math.hypot(px-(ox+(k.x+.5)*s),py-(oy+(k.y+.5)*s))<=rad){const t=MC.MT[k.t]||MC.MT.place;
-  pop.innerHTML='<b>'+t[0]+' '+esc(k.n||t[1])+'</b><br><small>'+t[1]+'</small>'+(k.l?'<br><a href="'+esc(k.l)+'">Открыть →</a>':'')+(k.to?'<br><a href="map.html?m='+encodeURIComponent(k.to)+'">🗺️ Перейти на карту «'+esc(k.to)+'» →</a>':'');pop.style.display='block';return}}}
+/* касание: сначала маркеры, потом двери, потом пути */
+function tap(e){const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,s=16*z,gx=(px-ox)/s,gy=(py-oy)/s;const pop=$('#pop');pop.style.display='none';
+ for(const k of [...map.markers].reverse()){if(hide.has(k.t))continue;const rad=Math.max(12,s*(k.sz||.5)/2+4);if(Math.hypot(px-(ox+(k.x+.5)*s),py-(oy+(k.y+.5)*s))<=rad){const t=MC.MT[k.t]||MC.MT.place;
+  pop.innerHTML='<b>'+t[0]+' '+esc(k.n||t[1])+'</b><br><small>'+t[1]+'</small>'+(k.l?'<br><a href="'+esc(k.l)+'">Открыть →</a>':'')+(k.to?'<br><a href="map.html?m='+encodeURIComponent(k.to)+'">🗺️ Перейти на карту «'+esc(k.to)+'» →</a>':'');pop.style.display='block';return}}
+ if(!hide.has('door'))for(const d of (map.doors||[])){if(Math.abs(gx-d.x-.5)<.5&&Math.abs(gy-d.y-.5)<.5){
+  pop.innerHTML='<b>🚪 Дверь</b>'+(d.i?'<br><img src="images/covers/'+encodeURIComponent(d.i)+'" width="36" height="36" alt="" style="border-radius:50%;vertical-align:middle"> Нужен предмет: '+esc(d.i.replace(/\.svg$/i,'')):'');pop.style.display='block';return}}
+ if(!hide.has('path')){const i=MC.hitPath(map,gx,gy,Math.max(.2,10/s));if(i>=0){const p=map.paths[i];pop.innerHTML='<b>🛤 '+esc(p.n||'Путь')+'</b>'+(p.l?'<br><a href="'+esc(p.l)+'">Открыть →</a>':'');pop.style.display='block'}}}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 $('#bg').onclick=e=>{grid=!grid;e.target.classList.toggle('on',grid);draw()};
 $('#zi').onclick=()=>{zoom(1.3,[cv.width/2,cv.height/2]);draw()};$('#zo').onclick=()=>{zoom(.77,[cv.width/2,cv.height/2]);draw()};
-function chips(){const c={};map.markers.forEach(k=>c[k.t]=(c[k.t]||0)+1);$('#flt').innerHTML=Object.keys(c).map(t=>`<button data-t="${t}" class="on">${(MC.MT[t]||MC.MT.place)[0]} ${(MC.MT[t]||MC.MT.place)[1]} ${c[t]}</button>`).join('');
+function chips(){const c={};map.markers.forEach(k=>c[k.t]=(c[k.t]||0)+1);let h=Object.keys(c).map(t=>`<button data-t="${t}" class="on">${(MC.MT[t]||MC.MT.place)[0]} ${(MC.MT[t]||MC.MT.place)[1]} ${c[t]}</button>`).join('');
+ const np=(map.paths||[]).filter(p=>p.pts&&p.pts.length>1).length,nd=(map.doors||[]).length;
+ if(np)h+=`<button data-t="path" class="on">🛤 Пути ${np}</button>`;if(nd)h+=`<button data-t="door" class="on">🚪 Двери ${nd}</button>`;
+ $('#flt').innerHTML=h;
  $('#flt').onclick=e=>{const t=e.target.dataset.t;if(!t)return;hide.has(t)?hide.delete(t):hide.add(t);e.target.classList.toggle('on',!hide.has(t));draw()}}
 addEventListener('resize',fit);
 const API='https://api.github.com/repos/kpblm4ik/a51bfcts_wikipedia/contents/data/maps?ref=main';
@@ -40,5 +50,5 @@ async function load(id){const r=await fetch('data/maps/'+encodeURIComponent(id)+
 (async()=>{let id=new URLSearchParams(location.search).get('m')||'main',m;
  try{m=await load(id)}catch{ if(!new URLSearchParams(location.search).get('m')){try{const l=(await(await fetch(API)).json()).filter(f=>/\.json$/.test(f.name));id=l[0].name.slice(0,-5);m=await load(id)}catch{}}}
  if(!m){$('#wrap').innerHTML='<p style="padding:20px">Карта «'+esc(id)+'» не найдена.</p>';return}
- map=m;document.title=id+' — карта';$('#ttl').textContent=id;MC.cache(map);z=Math.max(1,Math.min(4,Math.floor(Math.min(innerWidth/(map.w*16),3))||1));chips();fit()})();
+ map=m;if(!map.paths)map.paths=[];if(!map.doors)map.doors=[];document.title=id+' — карта';$('#ttl').textContent=id;MC.cache(map);z=Math.max(1,Math.min(4,Math.floor(Math.min(innerWidth/(map.w*16),3))||1));chips();fit()})();
 </script></body></html>
