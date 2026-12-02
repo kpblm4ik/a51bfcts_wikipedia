@@ -143,9 +143,10 @@ function arrOf(k){const e=map.draw[k],a=new Array(256).fill('');if(e)for(let i=0
 function near(pl,c){const t=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));let b=0,bd=1e9;pl.forEach((p,j)=>{const d=[1,3,5].reduce((s,i,n)=>s+(parseInt(p.slice(i,i+2),16)-t[n])**2,0);if(d<bd){bd=d;b=j}});return b}
 function packArr(a){const pl=[];let s='',any=false;for(const c of a){if(!c){s+='.';continue}any=true;let j=pl.indexOf(c);if(j<0){if(pl.length>=36)j=near(pl,c);else{pl.push(c);j=pl.length-1}}s+=j.toString(36)}return any?{pal:pl,px:s}:null}
 function put(x,y,a){const k=x+','+y,e=packArr(a);if(!map._d)map._d={};if(e){map.draw[k]=e;map._d[k]=MC.decode(e)}else{delete map.draw[k];delete map._d[k]}}
-/* цвета клетки (256 штук, '' = пусто) без изменения карты: либо её пиксели, либо ассет с поворотом и зеркалом */
+/* цвета клетки (256 штук, '' = пусто) без изменения карты: либо её пиксели, либо ассет с поворотом и зеркалом.
+   порядок как в MC.draw: сначала поворот на r×90° по часовой, потом зеркало по горизонтали (раньше было наоборот — клетка переворачивалась) */
 function readCell(x,y){const k=x+','+y;if(map.draw[k])return arrOf(k);const v=map.cells[y*map.w+x],a=map.assets.find(a=>a.id===v%1000),arr=new Array(256).fill('');
- if(a){const t=(v/1000)|0,r=t&3,f=t>>2;for(let sy=0;sy<16;sy++)for(let sx=0;sx<16;sx++){const ch=a.px[sy*16+sx];if(ch==='.')continue;let ax=f?15-sx:sx,ay=sy;for(let n=0;n<r;n++){const nx=15-ay,ny=ax;ax=nx;ay=ny}arr[ay*16+ax]=a.pal[parseInt(ch,36)]}}
+ if(a){const t=(v/1000)|0,r=t&3,f=t>>2;for(let sy=0;sy<16;sy++)for(let sx=0;sx<16;sx++){const ch=a.px[sy*16+sx];if(ch==='.')continue;let ax=sx,ay=sy;for(let n=0;n<r;n++){const nx=15-ay,ny=ax;ax=nx;ay=ny}if(f)ax=15-ax;arr[ay*16+ax]=a.pal[parseInt(ch,36)]}}
  return arr}
 /* первый мазок по клетке «запекает» её ассет (с поворотом и зеркалом) в пиксели, дальше клетка редактируется как свой ассет */
 function bake(x,y){const k=x+','+y;if(map.draw[k])return arrOf(k);const arr=readCell(x,y);map.cells[y*map.w+x]=0;return arr}
