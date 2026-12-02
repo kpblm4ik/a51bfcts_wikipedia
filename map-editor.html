@@ -18,10 +18,11 @@ input[type=text]{width:110px}#wrap{flex:1;min-height:0;position:relative}canvas#
 #gp{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
 #lb button{display:block;width:100%;text-align:left;margin:5px 0}
 /* ===== полноэкранный режим: поле на весь экран, панели — тонкие полупрозрачные поверх ===== */
+/* backdrop-filter убран: на iPhone/Safari он мешает перерисовке canvas под панелями (рисунок появлялся только после смены кнопки) */
 #hd,#fab{display:none}
 body.fs{overflow:hidden}
 body.fs #wrap{position:fixed;inset:0;z-index:0}
-body.fs #top,body.fs #bot{position:fixed;left:0;right:0;z-index:5;background:rgba(14,11,22,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+body.fs #top,body.fs #bot{position:fixed;left:0;right:0;z-index:5;background:rgba(14,11,22,.88)}
 body.fs #top{top:0;padding-top:env(safe-area-inset-top,0px)}
 body.fs #bot{bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
 body.fs .row,body.fs #pal{background:none;flex-wrap:nowrap;overflow-x:auto;padding:3px 4px;gap:3px}
@@ -61,14 +62,16 @@ body.fs.noui #fab{display:flex;position:fixed;top:calc(6px + env(safe-area-inset
 <div class="row" style="background:none;padding:6px 0 0"><button id="g1c">← взять текущий цвет</button><button id="g2c">текущий цвет →</button></div>
 <div id="gp"></div><small style="color:var(--mut)">Нажмите оттенок, чтобы выбрать его текущим цветом.</small>
 <div class="row" style="background:none;padding:8px 0 0"><button id="gadd" class="on">Добавить в палитру</button><button id="grs">Сбросить палитру</button><button id="gx">Закрыть</button></div></div></div>
-<script src="js/map-core.js"></script>
+<script>document.write('<script src="js/map-core.js?t='+Date.now()+'"><\/script>')</script>
 <script>
 const $=s=>document.querySelector(s),REPO='kpblm4ik/a51bfcts_wikipedia',API='https://api.github.com/repos/'+REPO+'/contents/data/maps';
 let map=null,mid='',maps=[],tool='set',cur=1,rot=0,flip=0,z=3,ox=10,oy=10,grid=true,marks=true,last,dirty=false,mh=[],pt='pen',lp=null,tmr=0;
 const cv=$('#cv'),g=cv.getContext('2d'),P=new Map();
 $('#mt').innerHTML=Object.entries(MC.MT).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('');
 function st(t){$('#st').textContent=t}
-function fit(){const r=$('#wrap').getBoundingClientRect();cv.width=r.width;cv.height=r.height;draw()}
+function fit(){const r=$('#wrap').getBoundingClientRect(),w=Math.floor(r.width),h=Math.floor(r.height);if(w>0&&h>0&&(cv.width!==w||cv.height!==h)){cv.width=w;cv.height=h}draw()}
+/* размер поля меняется сам (появились/скрылись панели, поворот экрана) — подгоняем холст, иначе рисунок растягивается и клики съезжают */
+if(window.ResizeObserver)new ResizeObserver(fit).observe($('#wrap'));
 function draw(){if(!map)return;MC.draw(g,map,{z,ox,oy,grid,marks});
  if(tool==='px'&&z>=6){g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=1;g.beginPath();const W=map.w*16,H=map.h*16,y0=Math.round(oy)+.5,y1=Math.round(oy+H*z)+.5,x0=Math.round(ox)+.5,x1=Math.round(ox+W*z)+.5;
   for(let a=0;a<=W;a++){const X=Math.round(ox+a*z)+.5;if(X<0||X>cv.width)continue;g.moveTo(X,y0);g.lineTo(X,y1)}
@@ -82,7 +85,8 @@ function saveSoon(){clearTimeout(tmr);tmr=setTimeout(saveDraft,350)}
 function saveLib(){if(map)LS.set('a51assets',JSON.stringify(map.assets))}
 function readLocal(id){try{const m=JSON.parse(LS.get('a51map:'+id));return m&&m.cells?m:null}catch{return null}}
 function localNames(){const r=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('a51map:'))r.push(k.slice(7))}}catch{}return r}
-function changed(){dirty=true;st('черновик сохранён в телефоне · не опубликовано');saveSoon();draw()}
+/* draw() вызывается сразу и ещё раз в следующем кадре: страховка, если браузер не успел показать первую перерисовку */
+function changed(){dirty=true;st('черновик сохранён в телефоне · не опубликовано');try{saveSoon()}catch(e){}draw();requestAnimationFrame(draw)}
 addEventListener('pagehide',saveDraft);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveDraft()});
 /* отмена последнего действия на карте (мазок, заливка, маркер): снимок клеток, пикселей и маркеров */
 function snapMap(){mh.push({cells:map.cells.slice(),draw:{...map.draw},markers:map.markers.map(m=>({...m}))});if(mh.length>80)mh.shift()}
@@ -90,7 +94,7 @@ function undoMap(){const s=mh.pop();if(!s){st('нечего отменять');r
 $('#un').onclick=undoMap;
 function pal(){const p=$('#pal');p.innerHTML='';MC.cache(map);map.assets.forEach(a=>{const c=document.createElement('canvas');c.width=c.height=16;c.title=a.name;c.getContext('2d').drawImage(map._c[a.id],0,0);if(a.id===cur)c.className='on';c.onclick=()=>{cur=a.id;setTool('set');pal()};p.appendChild(c)})}
 function setTool(t){tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));$('#mrow').hidden=t!=='mark';$('#prow').hidden=t!=='px';
- if(t==='px'){if(z<6)zoom(8/z,[cv.width/2,cv.height/2]);st('рисование пикселей: масштаб меняется в режиме «Двигать»')}draw()}
+ if(t==='px'){if(z<6)zoom(8/z,[cv.width/2,cv.height/2]);st('рисование пикселей: масштаб меняется в режиме «Двигать»')}fit()}
 $('#tools').onclick=e=>{const b=e.target.closest('[data-tl]');if(b)setTool(b.dataset.tl)};
 $('#bg').onclick=e=>{grid=!grid;e.currentTarget.classList.toggle('on',grid);draw()};
 $('#bm').onclick=e=>{marks=!marks;e.currentTarget.classList.toggle('on',marks);draw()};
@@ -113,7 +117,7 @@ function zoom(f,c){const n=Math.max(.5,Math.min(24,z*f));ox=c[0]-(c[0]-ox)*n/z;o
 $('#sz').onclick=()=>{if(!map)return;const v=prompt('Размер карты, ширина×высота (сейчас '+map.w+'×'+map.h+')',map.w+'x'+map.h);if(!v)return;const m=v.match(/(\d+)\D+(\d+)/);if(!m)return;const w=Math.min(128,+m[1]),h=Math.min(128,+m[2]),c=new Array(w*h).fill(0);
  for(let y=0;y<Math.min(h,map.h);y++)for(let x=0;x<Math.min(w,map.w);x++)c[y*w+x]=map.cells[y*map.w+x];
  for(const k in map.draw){const[a,b]=k.split(',');if(+a>=w||+b>=h)delete map.draw[k]}
- map.w=w;map.h=h;map.cells=c;map.markers=map.markers.filter(k=>k.x+.5<=w&&k.y+.5<=h);MC.cache(map);changed()};
+ map.w=w;map.h=h;map.cells=c;map.markers=map.markers.filter(k=>k.x+.5<=w&&k.y+.5<=h);mh=[];MC.cache(map);changed()};
 function cell(e){const r=cv.getBoundingClientRect(),s=16*z;return[Math.floor((e.clientX-r.left-ox)/s),Math.floor((e.clientY-r.top-oy)/s)]}
 /* точка маркера по касанию: gx,gy — в клетках; fx,fy — привязанная позиция центра маркера */
 function mpos(e){const r=cv.getBoundingClientRect(),s=16*z,gx=(e.clientX-r.left-ox)/s,gy=(e.clientY-r.top-oy)/s,sn=$('#msn').value,cx=Math.floor(gx),cy=Math.floor(gy);let fx,fy;
@@ -131,22 +135,25 @@ function act(e,first){if(!map)return;
   else{openAsset(map.cells[Math.floor(p.gy)*map.w+Math.floor(p.gx)]%1000);return}
   changed();return}
  const[x,y]=cell(e);if(x<0||y<0||x>=map.w||y>=map.h)return;const i=y*map.w+x,k=x+','+y;
- if(tool==='set'||tool==='erase'){map.cells[i]=tool==='set'?cur+(rot+4*flip)*1000:0;delete map.draw[k];delete map._d[k]}
+ if(tool==='set'||tool==='erase'){map.cells[i]=tool==='set'?cur+(rot+4*flip)*1000:0;delete map.draw[k];if(map._d)delete map._d[k]}
  else return;
  changed()}
 /* ===== рисование пикселей прямо в клетках ===== */
 function arrOf(k){const e=map.draw[k],a=new Array(256).fill('');if(e)for(let i=0;i<256;i++){const c=e.px[i];if(c!=='.')a[i]=e.pal[parseInt(c,36)]}return a}
 function near(pl,c){const t=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));let b=0,bd=1e9;pl.forEach((p,j)=>{const d=[1,3,5].reduce((s,i,n)=>s+(parseInt(p.slice(i,i+2),16)-t[n])**2,0);if(d<bd){bd=d;b=j}});return b}
 function packArr(a){const pl=[];let s='',any=false;for(const c of a){if(!c){s+='.';continue}any=true;let j=pl.indexOf(c);if(j<0){if(pl.length>=36)j=near(pl,c);else{pl.push(c);j=pl.length-1}}s+=j.toString(36)}return any?{pal:pl,px:s}:null}
-function put(x,y,a){const k=x+','+y,e=packArr(a);if(e){map.draw[k]=e;map._d[k]=MC.decode(e)}else{delete map.draw[k];delete map._d[k]}}
-/* первый мазок по клетке «запекает» её ассет (с поворотом и зеркалом) в пиксели, дальше клетка редактируется как свой ассет */
-function bake(x,y){const k=x+','+y;if(map.draw[k])return arrOf(k);const i=y*map.w+x,v=map.cells[i],a=map.assets.find(a=>a.id===v%1000),arr=new Array(256).fill('');
+function put(x,y,a){const k=x+','+y,e=packArr(a);if(!map._d)map._d={};if(e){map.draw[k]=e;map._d[k]=MC.decode(e)}else{delete map.draw[k];delete map._d[k]}}
+/* цвета клетки (256 штук, '' = пусто) без изменения карты: либо её пиксели, либо ассет с поворотом и зеркалом */
+function readCell(x,y){const k=x+','+y;if(map.draw[k])return arrOf(k);const v=map.cells[y*map.w+x],a=map.assets.find(a=>a.id===v%1000),arr=new Array(256).fill('');
  if(a){const t=(v/1000)|0,r=t&3,f=t>>2;for(let sy=0;sy<16;sy++)for(let sx=0;sx<16;sx++){const ch=a.px[sy*16+sx];if(ch==='.')continue;let ax=f?15-sx:sx,ay=sy;for(let n=0;n<r;n++){const nx=15-ay,ny=ax;ax=nx;ay=ny}arr[ay*16+ax]=a.pal[parseInt(ch,36)]}}
- map.cells[i]=0;return arr}
+ return arr}
+/* первый мазок по клетке «запекает» её ассет (с поворотом и зеркалом) в пиксели, дальше клетка редактируется как свой ассет */
+function bake(x,y){const k=x+','+y;if(map.draw[k])return arrOf(k);const arr=readCell(x,y);map.cells[y*map.w+x]=0;return arr}
 function pxAt(ax,ay,mode){if(ax<0||ay<0)return;const x=ax>>4,y=ay>>4;if(x>=map.w||y>=map.h)return;const arr=bake(x,y);arr[(ay&15)*16+(ax&15)]=mode==='pen'?pc:'';put(x,y,arr)}
 function floodArr(a,i,to){const f=a[i];if(f===to)return;const q=[i];while(q.length){const j=q.pop();if(a[j]!==f)continue;a[j]=to;const x=j%16;if(x>0)q.push(j-1);if(x<15)q.push(j+1);if(j>15)q.push(j-16);if(j<240)q.push(j+16)}}
 function line(x0,y0,x1,y1,f){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(;;){f(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
-function pickAt(e){const r=cv.getBoundingClientRect(),d=g.getImageData(Math.round(e.clientX-r.left),Math.round(e.clientY-r.top),1,1).data;if(d[3]<255)return;const h='#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join('');if(h==='#07050c'){pt='era';ptb();return}setCol(h)}
+/* пипетка берёт цвет из данных карты, а не с экрана: так на него не влияют сетка, маркеры и полупрозрачные панели; пустой пиксель → ластик */
+function pickAt(e){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z),x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;const c=readCell(x,y)[(ay&15)*16+(ax&15)];if(!c){pt='era';ptb();return}setCol(c)}
 function pxEvent(e,first){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z);
  if(pt==='pick'){if(first)pickAt(e);return}
  if(pt==='fill'){if(first){const x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;const a=bake(x,y);floodArr(a,(ay&15)*16+(ax&15),pc);put(x,y,a);changed()}return}
@@ -155,9 +162,9 @@ function pxEvent(e,first){const r=cv.getBoundingClientRect(),ax=Math.floor((e.cl
 function ptb(){document.querySelectorAll('[data-pt]').forEach(b=>b.classList.toggle('on',b.dataset.pt===pt))}
 document.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{pt=b.dataset.pt;ptb()});
 /* указатели: рисование одним пальцем; в режиме «Двигать» — перетаскивание одним пальцем и щипок/движение двумя */
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);if(tool==='hand'||P.size!==1||!map)return;
- if(tool==='set'||tool==='erase'||tool==='mark'&&false)snapMap();
- if(tool==='px'){snapMap();lp=null;pxEvent(e,true)}else act(e,true)};
+cv.onpointerdown=e=>{try{cv.setPointerCapture(e.pointerId)}catch{}P.set(e.pointerId,[e.clientX,e.clientY]);if(tool==='hand'||P.size!==1||!map)return;
+ if(tool==='set'||tool==='erase')snapMap();
+ if(tool==='px'){if(pt!=='pick')snapMap();lp=null;pxEvent(e,true)}else act(e,true)};
 cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];P.set(e.pointerId,n);
  if(tool==='hand'){
   if(P.size===1){ox+=n[0]-o[0];oy+=n[1]-o[1]}
