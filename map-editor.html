@@ -60,12 +60,13 @@ body.fs.noui #fab{display:flex;position:fixed;top:calc(6px + env(safe-area-inset
 <div id="gr" class="mod"><div class="box"><b>🌈 Палитра переходов</b>
 <div class="row" style="background:none;padding:8px 0 0"><input id="g1" type="color" value="#7a4a22" style="width:56px;padding:2px"><span>→</span><input id="g2" type="color" value="#e8d5b0" style="width:56px;padding:2px"><label>оттенков между <input id="gn" type="number" min="1" max="30" value="6" style="width:60px"></label></div>
 <div class="row" style="background:none;padding:6px 0 0"><button id="g1c">← взять текущий цвет</button><button id="g2c">текущий цвет →</button></div>
+<div class="row" style="background:none;padding:6px 0 0"><button id="g1m">💉 цвет 1 с карты</button><button id="g2m">💉 цвет 2 с карты</button></div>
 <div id="gp"></div><small style="color:var(--mut)">Нажмите оттенок, чтобы выбрать его текущим цветом.</small>
 <div class="row" style="background:none;padding:8px 0 0"><button id="gadd" class="on">Добавить в палитру</button><button id="grs">Сбросить палитру</button><button id="gx">Закрыть</button></div></div></div>
 <script>document.write('<script src="js/map-core.js?t='+Date.now()+'"><\/script>')</script>
 <script>
 const $=s=>document.querySelector(s),REPO='kpblm4ik/a51bfcts_wikipedia',API='https://api.github.com/repos/'+REPO+'/contents/data/maps';
-let map=null,mid='',maps=[],tool='set',cur=1,rot=0,flip=0,z=3,ox=10,oy=10,grid=true,marks=true,last,dirty=false,mh=[],pt='pen',lp=null,tmr=0;
+let map=null,mid='',maps=[],tool='set',cur=1,rot=0,flip=0,z=3,ox=10,oy=10,grid=true,marks=true,last,dirty=false,mh=[],pt='pen',lp=null,tmr=0,gp=0,gpEd=false;
 const cv=$('#cv'),g=cv.getContext('2d'),P=new Map();
 $('#mt').innerHTML=Object.entries(MC.MT).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('');
 function st(t){$('#st').textContent=t}
@@ -78,8 +79,10 @@ function draw(){if(!map)return;MC.draw(g,map,{z,ox,oy,grid,marks});
   for(let b=0;b<=H;b++){const Y=Math.round(oy+b*z)+.5;if(Y<0||Y>cv.height)continue;g.moveTo(x0,Y);g.lineTo(x1,Y)}g.stroke()}}
 /* ===== автосохранение в localStorage (черновик) =====
    a51map:<имя> — карта вместе с ассетами; a51d:<имя> — '1' пока не опубликовано; a51last — последняя открытая карта;
-   a51assets — библиотека ассетов (подставляется в новые карты); a51sw — свои цвета. Черновик стирается только после успешной публикации. */
+   a51assets — библиотека ассетов (подставляется в новые карты); a51sw — свои цвета; a51pc — последний выбранный цвет;
+   a51g — последние настройки палитры переходов. Черновик стирается только после успешной публикации. */
 const LS={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}};
+const HEX=/^#[0-9a-f]{6}$/i;
 function saveDraft(){clearTimeout(tmr);if(!map||!mid)return;const ok=LS.set('a51map:'+mid,JSON.stringify(MC.strip(map)))&&LS.set('a51d:'+mid,dirty?'1':'0')&&LS.set('a51last',mid);if(!ok)st('⚠ не удалось сохранить черновик в память браузера')}
 function saveSoon(){clearTimeout(tmr);tmr=setTimeout(saveDraft,350)}
 function saveLib(){if(map)LS.set('a51assets',JSON.stringify(map.assets))}
@@ -93,7 +96,7 @@ function snapMap(){mh.push({cells:map.cells.slice(),draw:{...map.draw},markers:m
 function undoMap(){const s=mh.pop();if(!s){st('нечего отменять');return}map.cells=s.cells;map.draw=s.draw;map.markers=s.markers;MC.cache(map);changed()}
 $('#un').onclick=undoMap;
 function pal(){const p=$('#pal');p.innerHTML='';MC.cache(map);map.assets.forEach(a=>{const c=document.createElement('canvas');c.width=c.height=16;c.title=a.name;c.getContext('2d').drawImage(map._c[a.id],0,0);if(a.id===cur)c.className='on';c.onclick=()=>{cur=a.id;setTool('set');pal()};p.appendChild(c)})}
-function setTool(t){tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));$('#mrow').hidden=t!=='mark';$('#prow').hidden=t!=='px';
+function setTool(t){gp=0;tool=t;document.querySelectorAll('[data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));$('#mrow').hidden=t!=='mark';$('#prow').hidden=t!=='px';
  if(t==='px'){if(z<6)zoom(8/z,[cv.width/2,cv.height/2]);st('рисование пикселей: масштаб меняется в режиме «Двигать»')}fit()}
 $('#tools').onclick=e=>{const b=e.target.closest('[data-tl]');if(b)setTool(b.dataset.tl)};
 $('#bg').onclick=e=>{grid=!grid;e.currentTarget.classList.toggle('on',grid);draw()};
@@ -153,8 +156,14 @@ function bake(x,y){const k=x+','+y;if(map.draw[k])return arrOf(k);const arr=read
 function pxAt(ax,ay,mode){if(ax<0||ay<0)return;const x=ax>>4,y=ay>>4;if(x>=map.w||y>=map.h)return;const arr=bake(x,y);arr[(ay&15)*16+(ax&15)]=mode==='pen'?pc:'';put(x,y,arr)}
 function floodArr(a,i,to){const f=a[i];if(f===to)return;const q=[i];while(q.length){const j=q.pop();if(a[j]!==f)continue;a[j]=to;const x=j%16;if(x>0)q.push(j-1);if(x<15)q.push(j+1);if(j>15)q.push(j-16);if(j<240)q.push(j+16)}}
 function line(x0,y0,x1,y1,f){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(;;){f(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
-/* пипетка берёт цвет из данных карты, а не с экрана: так на него не влияют сетка, маркеры и полупрозрачные панели; пустой пиксель → ластик */
-function pickAt(e){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z),x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;const c=readCell(x,y)[(ay&15)*16+(ax&15)];if(!c){pt='era';ptb();return}setCol(c)}
+/* цвет пикселя карты под пальцем (из данных, а не с экрана: сетка, маркеры и панели не влияют). undefined — мимо карты, '' — пустой пиксель */
+function colorAt(e){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z),x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;return readCell(x,y)[(ay&15)*16+(ax&15)]}
+/* пипетка: пустой пиксель → ластик */
+function pickAt(e){const c=colorAt(e);if(c===undefined)return;if(!c){pt='era';ptb();return}setCol(c)}
+/* «цвет с карты» из окна палитры переходов: окно прячется, следующее касание карты (в любом режиме) берёт цвет, окно возвращается */
+function gpStart(n){gp=n;gpEd=$('#ed').classList.contains('show');$('#ed').classList.remove('show');$('#gr').classList.remove('show');st('нажмите на карту — возьму цвет '+n)}
+function gpTake(e){const c=colorAt(e);if(c===undefined)return;if(!c){st('там пусто — нажмите на закрашенный пиксель');return}
+ $('#g'+gp).value=c;gp=0;st('');if(gpEd)$('#ed').classList.add('show');openGr()}
 function pxEvent(e,first){const r=cv.getBoundingClientRect(),ax=Math.floor((e.clientX-r.left-ox)/z),ay=Math.floor((e.clientY-r.top-oy)/z);
  if(pt==='pick'){if(first)pickAt(e);return}
  if(pt==='fill'){if(first){const x=ax>>4,y=ay>>4;if(ax<0||ay<0||x>=map.w||y>=map.h)return;const a=bake(x,y);floodArr(a,(ay&15)*16+(ax&15),pc);put(x,y,a);changed()}return}
@@ -163,10 +172,12 @@ function pxEvent(e,first){const r=cv.getBoundingClientRect(),ax=Math.floor((e.cl
 function ptb(){document.querySelectorAll('[data-pt]').forEach(b=>b.classList.toggle('on',b.dataset.pt===pt))}
 document.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{pt=b.dataset.pt;ptb()});
 /* указатели: рисование одним пальцем; в режиме «Двигать» — перетаскивание одним пальцем и щипок/движение двумя */
-cv.onpointerdown=e=>{try{cv.setPointerCapture(e.pointerId)}catch{}P.set(e.pointerId,[e.clientX,e.clientY]);if(tool==='hand'||P.size!==1||!map)return;
+cv.onpointerdown=e=>{try{cv.setPointerCapture(e.pointerId)}catch{}P.set(e.pointerId,[e.clientX,e.clientY]);
+ if(gp&&map&&P.size===1){gpTake(e);return}
+ if(tool==='hand'||P.size!==1||!map)return;
  if(tool==='set'||tool==='erase')snapMap();
  if(tool==='px'){if(pt!=='pick')snapMap();lp=null;pxEvent(e,true)}else act(e,true)};
-cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];P.set(e.pointerId,n);
+cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];P.set(e.pointerId,n);if(gp)return;
  if(tool==='hand'){
   if(P.size===1){ox+=n[0]-o[0];oy+=n[1]-o[1]}
   else{const q=[...P.entries()].find(a=>a[0]!==e.pointerId)[1],r=cv.getBoundingClientRect(),
@@ -178,12 +189,12 @@ cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,
 cv.onpointerup=cv.onpointercancel=e=>{P.delete(e.pointerId);lp=null};
 cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoom(e.deltaY<0?1.15:.87,[e.clientX-r.left,e.clientY-r.top]);draw()};
 /* ассет-редактор */
-let px=[],pc='#ffffff',at='pen',eid=0,hist=[];const ac=$('#ac'),ag=ac.getContext('2d');
+let px=[],pc=HEX.test(LS.get('a51pc')||'')?LS.get('a51pc'):'#ffffff',at='pen',eid=0,hist=[];const ac=$('#ac'),ag=ac.getContext('2d');
 const COL=['#000000','#ffffff','#3b3b42','#6e685a','#8c8575','#7a4a22','#a06b36','#e0b84c','#c83c3c','#e8863a','#44763a','#6aa84f','#285584','#5f95c4','#7a4ac8','#d86ab0'];
 let SW;try{SW=JSON.parse(LS.get('a51sw'))}catch{}if(!Array.isArray(SW)||!SW.length)SW=COL.slice();
 function saveSW(){LS.set('a51sw',JSON.stringify(SW))}
 function swr(){const h=SW.map(c=>`<i data-c="${c}" style="background:${c}" class="${c===pc?'on':''}"></i>`).join('');$('#sw').innerHTML=h;$('#psw').innerHTML=h}
-function setCol(c){pc=c;$('#cp').value=c;$('#pcp').value=c;at='pen';atb();if(pt==='pick'||pt==='era')pt='pen';ptb();swr()}
+function setCol(c){pc=c;LS.set('a51pc',c);$('#cp').value=c;$('#pcp').value=c;at='pen';atb();if(pt==='pick'||pt==='era')pt='pen';ptb();swr()}
 $('#sw').onclick=e=>{if(e.target.dataset.c)setCol(e.target.dataset.c)};$('#psw').onclick=e=>{if(e.target.dataset.c)setCol(e.target.dataset.c)};
 $('#cp').oninput=e=>setCol(e.target.value);$('#pcp').oninput=e=>setCol(e.target.value);
 function atb(){document.querySelectorAll('[data-at]').forEach(b=>b.classList.toggle('on',b.dataset.at===at))}
@@ -214,10 +225,12 @@ $('#na').onclick=()=>openAsset(0);$('#ea').onclick=()=>openAsset(cur);
 /* ===== палитра переходов: два цвета → плавные оттенки между ними ===== */
 const h2r=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),r2h=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
 function gcols(){const a=h2r($('#g1').value),b=h2r($('#g2').value),n=Math.max(1,Math.min(30,+$('#gn').value||6)),r=[];for(let i=0;i<=n+1;i++){const t=i/(n+1);r.push(r2h(a.map((v,j)=>v+(b[j]-v)*t)))}return r}
-function grp(){$('#gp').innerHTML=gcols().map(x=>`<i data-c="${x}" style="background:${x}"></i>`).join('')}
+function grp(){$('#gp').innerHTML=gcols().map(x=>`<i data-c="${x}" style="background:${x}"></i>`).join('');LS.set('a51g',JSON.stringify([$('#g1').value,$('#g2').value,$('#gn').value]))}
+try{const s=JSON.parse(LS.get('a51g'));if(Array.isArray(s)){if(HEX.test(s[0]))$('#g1').value=s[0];if(HEX.test(s[1]))$('#g2').value=s[1];if(+s[2]>=1&&+s[2]<=30)$('#gn').value=s[2]}}catch{}
 ['g1','g2','gn'].forEach(id=>$('#'+id).oninput=grp);
 function openGr(){grp();$('#gr').classList.add('show')}
 $('#gb').onclick=openGr;$('#gb2').onclick=openGr;$('#gx').onclick=()=>$('#gr').classList.remove('show');
+$('#g1m').onclick=()=>gpStart(1);$('#g2m').onclick=()=>gpStart(2);
 $('#gp').onclick=e=>{if(e.target.dataset.c)setCol(e.target.dataset.c)};
 $('#g1c').onclick=()=>{$('#g1').value=pc;grp()};$('#g2c').onclick=()=>{$('#g2').value=pc;grp()};
 $('#gadd').onclick=()=>{gcols().forEach(c=>{if(!SW.includes(c))SW.push(c)});if(SW.length>120)SW.splice(0,SW.length-120);saveSW();swr();$('#gr').classList.remove('show')};
@@ -247,6 +260,8 @@ $('#sv').onclick=async()=>{if(!map){showList();return}const T=localStorage.getIt
   const r=await fetch(u,{method:'PUT',headers:H(),body:JSON.stringify({message:'Карта '+mid+': обновление',content:b64(JSON.stringify(MC.strip(map))),sha,branch:'main'})});
   if(!r.ok)throw r.status;dirty=false;saveDraft();if(!maps.includes(mid))maps.push(mid);mto();st('опубликовано ✓ (сайт обновится через 1–2 мин)')}catch(e){st('ошибка публикации: '+e+' · черновик цел')}};
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});addEventListener('resize',fit);
+/* последний выбранный цвет подставляем в оба окошка выбора цвета */
+$('#cp').value=pc;$('#pcp').value=pc;
 swr();
 /* старт: открываем последнюю карту из телефона сразу, иначе список */
 fit();
