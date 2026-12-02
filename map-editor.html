@@ -49,12 +49,13 @@ body.fs.noui #fab{display:flex;position:fixed;top:calc(6px + env(safe-area-inset
 <div id="wrap"><canvas id="cv"></canvas></div>
 <div id="fab"><button id="sh" title="Показать панели">🔼 Меню</button><button id="fx" title="Выйти из полного экрана">⛶</button></div>
 <div id="bot">
-<div class="row" id="prow" hidden><button data-pt="pen" class="on" title="Карандаш">✏️</button><button data-pt="era" title="Ластик">🧽</button><button data-pt="fill" title="Заливка (в пределах клетки)">🪣</button><button data-pt="pick" title="Пипетка">💉</button><input id="pcp" type="color" value="#ffffff" style="width:44px;padding:2px"><button id="gb2" title="Палитра переходов">🌈 <span class="t">Переходы</span></button><div id="psw"></div></div>
+<div class="row" id="prow" hidden><button data-pt="pen" class="on" title="Карандаш">✏️</button><button data-pt="era" title="Ластик">🧽</button><button data-pt="fill" title="Заливка (в пределах клетки)">🪣</button><button data-pt="pick" title="Пипетка">💉</button><label title="Размер кисти, от 1 до 16 пикселей" style="display:flex;align-items:center;gap:4px;flex:none">⬛ <input id="bs" type="range" min="1" max="16" value="1" style="width:84px;padding:0"><span id="bsv" style="min-width:18px">1</span></label><input id="pcp" type="color" value="#ffffff" style="width:44px;padding:2px"><button id="gb2" title="Палитра переходов">🌈 <span class="t">Переходы</span></button><div id="psw"></div></div>
 <div class="row"><button id="rot" title="Поворот">↻ <span class="t">Поворот: </span><span id="rv">0°</span></button><button id="flp" title="Зеркало">⇆ <span class="t">Зеркало: </span><span id="fv">нет</span></button><button id="lyr" class="on" title="Слои: пол уходит на задний план, стена перекрывает. «заменять» — как раньше, ассет просто заменяет клетку">🧱 <span class="t">Слои: </span><span id="lv">авто</span></button><button id="na" title="Новый ассет">➕ <span class="t">Новый ассет</span></button><button id="ea" title="Править ассет">🎨 <span class="t">Править ассет</span></button><small class="hint" style="color:var(--mut)">применяются при «Поставить»; в «Двигать» масштаб двумя пальцами</small></div>
 <div id="pal"></div>
 </div>
 <div id="ed" class="mod"><div class="box"><canvas id="ac" width="16" height="16"></canvas><div id="sw"></div>
 <div class="row" style="background:none;padding:0"><button id="au">↩️ Отмена</button><button data-at="pen" class="on">✏️</button><button data-at="era">🧽</button><button data-at="fill">🪣</button><button data-at="pick">💉 Пипетка</button><input id="cp" type="color" value="#ff0000" style="width:48px;padding:2px"><input id="an" type="text" placeholder="Название"></div>
+<div class="row" style="background:none;padding:6px 0 0"><label title="Размер кисти, от 1 до 16 пикселей">⬛ Кисть <input id="abs" type="range" min="1" max="16" value="1" style="width:130px;padding:0"> <span id="absv">1</span> px</label></div>
 <div class="row" style="background:none;padding:6px 0 0"><button data-at="lit" title="Осветлить пиксели кистью">☀ кистью</button><button data-at="drk" title="Затемнить пиксели кистью">🌑 кистью</button><button data-at="alp" title="Задать прозрачность пикселям кистью">◐ кистью</button></div>
 <div class="row" style="background:none;padding:6px 0 0"><button data-br="+" title="Осветлить весь ассет">☀ весь</button><button data-br="-" title="Затемнить весь ассет">🌑 весь</button><label>Сила <input id="abr" type="range" min="2" max="40" value="12" style="width:90px;padding:0"> <span id="abv">12%</span></label></div>
 <div class="row" style="background:none;padding:6px 0 0"><label>Прозрачность <input id="aop" type="range" min="5" max="100" value="50" style="width:100px;padding:0"> <span id="aov">50%</span></label><button id="aopall" title="Задать эту прозрачность всем пикселям ассета">◐ весь</button></div>
@@ -85,7 +86,7 @@ function draw(){if(!map)return;MC.draw(g,map,{z,ox,oy,grid,marks});
 /* ===== автосохранение в localStorage (черновик) =====
    a51map:<имя> — карта вместе с ассетами; a51d:<имя> — '1' пока не опубликовано; a51last — последняя открытая карта;
    a51assets — библиотека ассетов (подставляется в новые карты); a51sw — свои цвета; a51pc — последний выбранный цвет;
-   a51g — последние настройки палитры переходов; a51ly — режим слоёв. Черновик стирается только после успешной публикации. */
+   a51g — последние настройки палитры переходов; a51ly — режим слоёв; a51bs — размер кисти. Черновик стирается только после успешной публикации. */
 const LS={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}}};
 const HEX=/^#[0-9a-f]{6}$/i;
 layers=LS.get('a51ly')!=='0';
@@ -185,7 +186,11 @@ function readCell(x,y){const k=x+','+y,arr=new Array(256).fill('');assetArr(map.
  if(map.draw[k])arrOf(k).forEach((c,i)=>{if(c)arr[i]=over(arr[i],c)});return arr}
 /* первый мазок по клетке «запекает» её слои в пиксели, дальше клетка редактируется как свой ассет */
 function bake(x,y){const arr=readCell(x,y);map.cells[y*map.w+x]=0;delete map.under[x+','+y];return arr}
-function pxAt(ax,ay,mode){if(ax<0||ay<0)return;const x=ax>>4,y=ay>>4;if(x>=map.w||y>=map.h)return;const arr=bake(x,y);arr[(ay&15)*16+(ax&15)]=mode==='pen'?pc:'';put(x,y,arr)}
+/* кисть bs×bs: квадрат вокруг пикселя (ax,ay) может задевать несколько клеток; каждую клетку запекаем и пакуем один раз за касание */
+function pxAt(ax,ay,mode){const n=bs,o=n>>1,c=mode==='pen'?pc:'',arrs=new Map();
+ for(let dy=0;dy<n;dy++)for(let dx=0;dx<n;dx++){const X=ax-o+dx,Y=ay-o+dy;if(X<0||Y<0)continue;const x=X>>4,y=Y>>4;if(x>=map.w||y>=map.h)continue;
+  const k=x+','+y;let a=arrs.get(k);if(!a){a=bake(x,y);arrs.set(k,a)}a[(Y&15)*16+(X&15)]=c}
+ arrs.forEach((a,k)=>{const[x,y]=k.split(',');put(+x,+y,a)})}
 function floodArr(a,i,to){const f=a[i];if(f===to)return;const q=[i];while(q.length){const j=q.pop();if(a[j]!==f)continue;a[j]=to;const x=j%16;if(x>0)q.push(j-1);if(x<15)q.push(j+1);if(j>15)q.push(j-16);if(j<240)q.push(j+16)}}
 function line(x0,y0,x1,y1,f){const dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let e=dx+dy;for(;;){f(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}}
 /* цвет пикселя карты под пальцем (из данных, а не с экрана: сетка, маркеры и панели не влияют). undefined — мимо карты, '' — пустой пиксель */
@@ -222,7 +227,10 @@ cv.onpointermove=e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,
 cv.onpointerup=cv.onpointercancel=e=>{P.delete(e.pointerId);lp=null};
 cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoom(e.deltaY<0?1.15:.87,[e.clientX-r.left,e.clientY-r.top]);draw()};
 /* ассет-редактор */
-let px=[],pc=HEX.test(LS.get('a51pc')||'')?LS.get('a51pc'):'#ffffff',at='pen',eid=0,hist=[];const ac=$('#ac'),ag=ac.getContext('2d');
+let px=[],pc=HEX.test(LS.get('a51pc')||'')?LS.get('a51pc'):'#ffffff',at='pen',eid=0,hist=[],bs=Math.max(1,Math.min(16,parseInt(LS.get('a51bs'))||1));const ac=$('#ac'),ag=ac.getContext('2d');
+/* размер кисти 1–16: общий для пиксельного режима карты и редактора ассета, два ползунка синхронизированы */
+function setBs(v){bs=Math.max(1,Math.min(16,parseInt(v)||1));LS.set('a51bs',String(bs));$('#bs').value=bs;$('#bsv').textContent=bs;$('#abs').value=bs;$('#absv').textContent=bs}
+$('#bs').oninput=e=>setBs(e.target.value);$('#abs').oninput=e=>setBs(e.target.value);
 const COL=['#000000','#ffffff','#3b3b42','#6e685a','#8c8575','#7a4a22','#a06b36','#e0b84c','#c83c3c','#e8863a','#44763a','#6aa84f','#285584','#5f95c4','#7a4ac8','#d86ab0'];
 let SW;try{SW=JSON.parse(LS.get('a51sw'))}catch{}if(!Array.isArray(SW)||!SW.length)SW=COL.slice();
 function saveSW(){LS.set('a51sw',JSON.stringify(SW))}
@@ -244,10 +252,16 @@ $('#abr').oninput=()=>$('#abv').textContent=Math.round(abr()*100)+'%';
 $('#aop').oninput=()=>$('#aov').textContent=Math.round(aop()*100)+'%';
 document.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{snap();const f=(b.dataset.br==='+'?1:-1)*abr();px=px.map(c=>c?shade(c,f):c);adraw()});
 $('#aopall').onclick=()=>{snap();px=px.map(c=>c?withAlpha(c,aop()):c);adraw()};
-let ad=false;const seen=new Set();function apx(e){const i=ptr(e);if(i<0||i>255)return;
+/* кисть bs×bs в редакторе ассета: карандаш, ластик и кисти света/тени/прозрачности; пипетка и заливка работают по одному пикселю */
+let ad=false;const seen=new Set();function apx(e){const r=ac.getBoundingClientRect(),cx=Math.floor((e.clientX-r.left)/r.width*16),cy=Math.floor((e.clientY-r.top)/r.height*16);
+ if(cx<0||cy<0||cx>15||cy>15)return;const i=cy*16+cx;
  if(at==='pick'){const c=px[i];if(c)setCol(rgb(c));else{at='era';atb()}return}
- if(at==='lit'||at==='drk'||at==='alp'){if(seen.has(i)||!px[i])return;seen.add(i);px[i]=at==='alp'?withAlpha(px[i],aop()):shade(px[i],(at==='lit'?1:-1)*abr());adraw();return}
- if(at==='fill')flood(i,pc);else px[i]=at==='pen'?pc:'';adraw()}
+ if(at==='fill'){flood(i,pc);adraw();return}
+ const o=bs>>1;
+ for(let dy=0;dy<bs;dy++)for(let dx=0;dx<bs;dx++){const X=cx-o+dx,Y=cy-o+dy;if(X<0||Y<0||X>15||Y>15)continue;const j=Y*16+X;
+  if(at==='lit'||at==='drk'||at==='alp'){if(seen.has(j)||!px[j])continue;seen.add(j);px[j]=at==='alp'?withAlpha(px[j],aop()):shade(px[j],(at==='lit'?1:-1)*abr())}
+  else px[j]=at==='pen'?pc:''}
+ adraw()}
 function snap(){hist.push(px.slice());if(hist.length>60)hist.shift()}
 ac.onpointerdown=e=>{ac.setPointerCapture(e.pointerId);ad=true;seen.clear();if(at!=='pick')snap();apx(e)};
 ac.onpointermove=e=>{if(ad&&at!=='fill'&&at!=='pick')apx(e)};ac.onpointerup=()=>ad=false;
@@ -302,8 +316,8 @@ $('#sv').onclick=async()=>{if(!map){showList();return}const T=localStorage.getIt
   const r=await fetch(u,{method:'PUT',headers:H(),body:JSON.stringify({message:'Карта '+mid+': обновление',content:b64(JSON.stringify(MC.strip(map))),sha,branch:'main'})});
   if(!r.ok)throw r.status;dirty=false;saveDraft();if(!maps.includes(mid))maps.push(mid);mto();st('опубликовано ✓ (сайт обновится через 1–2 мин)')}catch(e){st('ошибка публикации: '+e+' · черновик цел')}};
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});addEventListener('resize',fit);
-/* последний выбранный цвет подставляем в оба окошка выбора цвета, режим слоёв — на кнопку */
-$('#cp').value=pc;$('#pcp').value=pc;$('#lyr').classList.toggle('on',layers);$('#lv').textContent=layers?'авто':'заменять';
+/* последний выбранный цвет подставляем в оба окошка выбора цвета, режим слоёв — на кнопку, размер кисти — на ползунки */
+$('#cp').value=pc;$('#pcp').value=pc;$('#lyr').classList.toggle('on',layers);$('#lv').textContent=layers?'авто':'заменять';setBs(bs);
 swr();
 /* старт: открываем последнюю карту из телефона сразу, иначе список */
 fit();
