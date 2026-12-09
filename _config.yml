@@ -21,12 +21,22 @@ defaults:
       sitemap: false
       noindex: true
   - scope:
+      path: "map-editor.html"
+    values:
+      sitemap: false
+      noindex: true
+  - scope:
       path: "new-page.html"
     values:
       sitemap: false
       noindex: true
   - scope:
       path: "experimental.html"
+    values:
+      sitemap: false
+      noindex: true
+  - scope:
+      path: "dev.html"
     values:
       sitemap: false
       noindex: true

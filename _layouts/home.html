@@ -6,7 +6,7 @@ layout: default
 {% assign mapfiles = site.static_files | where_exp: 'f', "f.path contains '/data/maps/'" | where: 'extname', '.json' %}
 <header class="nav"><div class="wrap">
   <b>Зона 51</b>
-  <div><a class="pill" href="#sections">Разделы</a><a class="pill fill" href="#news">Новости</a><a class="pill" href="{{ '/work.html' | relative_url }}">Работа</a><a class="pill" href="{{ '/ads.html' | relative_url }}">Реклама</a></div>
+  <div><a class="pill" href="#sections">Разделы</a><a class="pill fill" href="#news">Новости</a><a class="pill" href="{{ '/work.html' | relative_url }}">Работа</a><a class="pill" href="{{ '/ads.html' | relative_url }}">Реклама</a><button class="pill" id="lang-btn" type="button" style="cursor:pointer;font:inherit">RU | EN</button></div>
 </div></header>
 
 <main>
