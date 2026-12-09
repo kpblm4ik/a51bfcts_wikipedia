@@ -4,6 +4,16 @@
   По умолчанию: русский для RU/UA/BY/KZ и др. ближнего зарубежья, английский для остальных.
   Новые фразы добавляются в _data/en.json: «русский текст элемента целиком»: «English». Вложенные теги: {1}текст{/1} = 1-й дочерний элемент.
 {%- endcomment -%}
+<style>
+/* Шапка главной: кнопка языка всегда на виду, остальные пилюли при нехватке места прокручиваются */
+.home .nav .wrap{gap:8px}
+.home .nav .wrap>div{flex:1 1 auto;min-width:0;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.home .nav .wrap>div::-webkit-scrollbar{display:none}
+.home .nav .wrap>div .pill{flex-shrink:0;white-space:nowrap}
+.home .nav b{flex:0 1 auto}
+#lang-btn.home-lang{flex:0 0 auto;white-space:nowrap;background:transparent;color:inherit;font-size:13px;cursor:pointer}
+@media(max-width:480px){.home .nav b{display:none}.home .pill{padding:7px 10px}}
+</style>
 <script>
 (function () {
   var D = {{ site.data.en.phrases | jsonify | replace: '</', '<\/' }};
@@ -53,7 +63,6 @@
     var k = norm(el.textContent);
     if (k && k.length < 3000) {
       var t = tr(k);
-      // элемент с вложенными тегами переводим целиком только если в переводе есть {n}; иначе идём вглубь, чтобы не потерять ссылки
       if (t !== null && (!el.children.length || /\{\d+\}/.test(t))) { setEl(el, t); return; }
     }
     for (var n = el.firstChild; n; n = n.nextSibling) {
@@ -75,7 +84,12 @@
   }
 
   var btn = document.getElementById('lang-btn');
-  if (!btn) {
+  var navWrap = document.querySelector('.home .nav .wrap');
+  if (btn && navWrap) {
+    // кнопка живёт прямо в шапке, вне прокручиваемого ряда пилюль
+    btn.classList.add('home-lang');
+    navWrap.appendChild(btn);
+  } else if (!btn) {
     btn = document.createElement('button');
     btn.id = 'lang-btn';
     btn.type = 'button';
