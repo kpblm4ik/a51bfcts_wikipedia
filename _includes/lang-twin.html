@@ -1,0 +1,16 @@
+{%- comment -%}
+  Ищет страницу-близнеца на другом языке. Русская /coils.html <-> английская /en/coils.html.
+  Результат: twin_url (пусто, если близнеца нет) и is_en (true на английских страницах).
+  Чтобы у страницы появился английский вариант, достаточно создать en/<имя>.html с permalink: /en/<имя>.html.
+{%- endcomment -%}
+{%- assign twin_url = '' -%}
+{%- assign is_en = false -%}
+{%- assign _pre = page.url | slice: 0, 4 -%}
+{%- if _pre == '/en/' -%}
+  {%- assign is_en = true -%}
+  {%- assign _cand = page.url | remove_first: '/en' -%}
+{%- else -%}
+  {%- assign _cand = page.url | prepend: '/en' -%}
+{%- endif -%}
+{%- assign _hit = site.pages | where: 'url', _cand | first -%}
+{%- if _hit -%}{%- assign twin_url = _cand -%}{%- endif -%}

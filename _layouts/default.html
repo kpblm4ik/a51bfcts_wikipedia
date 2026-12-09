@@ -5,23 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     {% comment %}Заголовок: русское название страницы + английское (из title_en в шапке страницы или из имени файла), чтобы искали на обоих языках{% endcomment %}
     {% include seo-names.html path=page.path %}
+    {% include lang-twin.html %}
     {% assign seo_en = page.title_en | default: en_title | strip %}
     {% assign seo_ru = page.title | default: 'a51bfcts Вики' %}
-    {% if page.layout == 'home' or page.url == '/' or page.url == '/index.html' or seo_en == '' or seo_ru contains seo_en %}{% assign full_title = seo_ru %}{% else %}{% assign full_title = seo_ru | append: ' — ' | append: seo_en %}{% endif %}
+    {% if page.layout == 'home' or page.layout == 'home-en' or page.url == '/' or page.url == '/index.html' or seo_en == '' or seo_ru contains seo_en %}{% assign full_title = seo_ru %}{% else %}{% assign full_title = seo_ru | append: ' — ' | append: seo_en %}{% endif %}
     <title>{{ full_title }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ '/images/favicon.svg' | relative_url }}">
 
     <!-- Поиск: описание, canonical и Open Graph. Своё описание страницы можно задать в шапке: description: "..." (в кавычках) -->
     {% assign seo_desc = page.description | default: 'Wiki for the game Area 51 But Find Coils To Survive: coils, wands, items and how to get them.' %}
-    {% if page.url == '/index.html' or page.url == '/' %}{% assign seo_url = '/' | absolute_url %}{% else %}{% assign seo_url = page.url | absolute_url %}{% endif %}
+    {% if page.url == '/index.html' or page.url == '/' %}{% assign seo_url = '/' | absolute_url %}{% elsif page.url == '/en/index.html' %}{% assign seo_url = '/en/' | absolute_url %}{% else %}{% assign seo_url = page.url | absolute_url %}{% endif %}
     <meta name="description" content="{{ seo_desc | escape }}">
     {% comment %}Служебные страницы (noindex: true) закрыты, все остальные всегда открыты для индексации{% endcomment %}
     {% if page.noindex %}<meta name="robots" content="noindex, nofollow">{% else %}<meta name="robots" content="index, follow, max-image-preview:large">{% endif %}
     <link rel="canonical" href="{{ seo_url }}">
+    {% comment %}Связка языков: у страницы есть близнец (/x.html <-> /en/x.html) -> подсказываем поисковикам hreflang{% endcomment %}
+    {% if twin_url != '' %}
+    {% assign twin_abs = twin_url | replace: '/index.html', '/' | absolute_url %}
+    {% if is_en %}{% assign h_ru = twin_abs %}{% assign h_en = seo_url %}{% else %}{% assign h_ru = seo_url %}{% assign h_en = twin_abs %}{% endif %}
+    <link rel="alternate" hreflang="ru" href="{{ h_ru }}">
+    <link rel="alternate" hreflang="en" href="{{ h_en }}">
+    <link rel="alternate" hreflang="x-default" href="{{ h_ru }}">
+    {% endif %}
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="a51bfcts Вики">
-    <meta property="og:locale" content="ru_RU">
-    <meta property="og:locale:alternate" content="en_US">
+    <meta property="og:site_name" content="{% if is_en %}a51bfcts Wiki{% else %}a51bfcts Вики{% endif %}">
+    <meta property="og:locale" content="{% if is_en %}en_US{% else %}ru_RU{% endif %}">
+    <meta property="og:locale:alternate" content="{% if is_en %}ru_RU{% else %}en_US{% endif %}">
     <meta property="og:title" content="{{ full_title | escape }}">
     <meta property="og:description" content="{{ seo_desc | escape }}">
     <meta property="og:url" content="{{ seo_url }}">
@@ -52,9 +61,9 @@
     <!-- Стеклянное небо (экспериментально): включается только если сохранено на вкладке «Небо» в китах; ?theme=off отключает -->
     <script src="{{ '/js/sky.js' | relative_url }}?v={{ site.time | date: '%s' }}"></script>
 </head>
-<body{% if page.layout == 'home' %} class="home"{% endif %}>
+<body{% if page.layout == 'home' or page.layout == 'home-en' %} class="home"{% endif %}>
 {% capture img_base %}{{ '/images/' | relative_url }}{% endcapture %}
-{% if page.layout == 'home' %}
+{% if page.layout == 'home' or page.layout == 'home-en' %}
 {{ content }}
 {% else %}
     <div class="wrapper">
@@ -68,7 +77,7 @@
         <footer>
             <img src="{{ '/images/1000033782.avif' | relative_url }}" loading="lazy" decoding="async" alt="Area 51 But Find Coils To Survive">
             <p>kpblm4ik 2026 ©</p>
-            <p>Защищено лицензией CC-BY-NC-ND 4.0</p>
+            <p>{% if is_en %}Protected by the CC-BY-NC-ND 4.0 license{% else %}Защищено лицензией CC-BY-NC-ND 4.0{% endif %}</p>
         </footer>
     </div>
 {% endif %}

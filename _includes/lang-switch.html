@@ -1,24 +1,51 @@
 {%- comment -%}
-  Мгновенный перевод RU/EN. Словарь вшивается в страницу при сборке (_data/en.json), поэтому никаких запросов и задержек.
-  Язык хранится в localStorage (a51lang), можно задать ссылкой: ?lang=en или ?lang=ru.
-  По умолчанию: русский для RU/UA/BY/KZ и др. ближнего зарубежья, английский для остальных.
-  Новые фразы добавляются в _data/en.json: «русский текст элемента целиком»: «English». Вложенные теги: {1}текст{/1} = 1-й дочерний элемент.
+  Переключатель RU | EN.
+  1) Если у страницы есть близнец на другом языке (/coils.html <-> /en/coils.html), кнопка ведёт на него:
+     это настоящие статические страницы, их видят поисковики.
+  2) Если близнеца нет, текст переводится на месте мгновенно по словарю _data/en.json (встроен в страницу при сборке).
+  Выбор запоминается в localStorage (a51lang); можно задать ссылкой ?lang=en / ?lang=ru.
+  Автоопределение (без выбора пользователя): ru для RU/UA/BY/KZ и др. ближнего зарубежья, иначе en.
+  Словарь: «русский текст элемента целиком»: «English». {1}текст{/1} = 1-й дочерний элемент.
 {%- endcomment -%}
+{% include lang-twin.html %}
+<style>
+/* Шапка главной: кнопка языка всегда на виду, остальные пилюли при нехватке места прокручиваются */
+.home .nav .wrap{gap:8px}
+.home .nav .wrap>div{flex:1 1 auto;min-width:0;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.home .nav .wrap>div::-webkit-scrollbar{display:none}
+.home .nav .wrap>div .pill{flex-shrink:0;white-space:nowrap}
+.home .nav b{flex:0 1 auto}
+#lang-btn.home-lang{flex:0 0 auto;white-space:nowrap;background:transparent;color:inherit;font-size:13px;cursor:pointer}
+@media(max-width:480px){.home .nav b{display:none}.home .pill{padding:7px 10px}}
+</style>
 <script>
 (function () {
-  var D = {{ site.data.en.phrases | jsonify | replace: '</', '<\/' }};
+  var TWIN = {% if twin_url != '' %}{{ twin_url | relative_url | jsonify }}{% else %}''{% endif %};
+  var IS_EN = {{ is_en }};
+  var PAGE = IS_EN ? 'en' : 'ru';
+  var D = {% if is_en %}{}{% else %}{{ site.data.en.phrases | jsonify | replace: '</', '<\/' }}{% endif %};
   var KEY = 'a51lang', de = document.documentElement, saved = [], origTitle = document.title;
   var RUL = ['ru', 'uk', 'be', 'kk', 'ky', 'uz', 'tg', 'hy'];
   var M = {'января':'Jan','февраля':'Feb','марта':'Mar','апреля':'Apr','мая':'May','июня':'Jun','июля':'Jul','августа':'Aug','сентября':'Sep','октября':'Oct','ноября':'Nov','декабря':'Dec'};
   var SKIP = {SCRIPT:1, STYLE:1, NOSCRIPT:1, TEXTAREA:1, CODE:1, PRE:1, svg:1, SVG:1};
   var ATTRS = ['alt', 'title', 'aria-label', 'placeholder'];
 
-  function pick() {
+  // явный выбор пользователя: ?lang=… или сохранённый; null, если он ничего не выбирал
+  function explicit() {
     var q = (location.search.match(/[?&]lang=(ru|en)/) || [])[1];
     if (q) { try { localStorage.setItem(KEY, q); } catch (e) {} return q; }
     try { var s = localStorage.getItem(KEY); if (s === 'ru' || s === 'en') return s; } catch (e) {}
+    return null;
+  }
+  function auto() {
     return RUL.indexOf((navigator.language || 'ru').slice(0, 2).toLowerCase()) > -1 ? 'ru' : 'en';
   }
+  function remember(l) { try { localStorage.setItem(KEY, l); } catch (e) {} }
+
+  var ex = explicit();
+  // человек выбрал другой язык, а у этой страницы есть близнец: уходим на него
+  if (TWIN && ex && ex !== PAGE) { location.replace(TWIN); return; }
+
   function norm(s) { return s.replace(/\s+/g, ' ').trim(); }
   function tr(s) {
     if (Object.prototype.hasOwnProperty.call(D, s)) return D[s];
@@ -53,7 +80,6 @@
     var k = norm(el.textContent);
     if (k && k.length < 3000) {
       var t = tr(k);
-      // элемент с вложенными тегами переводим целиком только если в переводе есть {n}; иначе идём вглубь, чтобы не потерять ссылки
       if (t !== null && (!el.children.length || /\{\d+\}/.test(t))) { setEl(el, t); return; }
     }
     for (var n = el.firstChild; n; n = n.nextSibling) {
@@ -75,7 +101,11 @@
   }
 
   var btn = document.getElementById('lang-btn');
-  if (!btn) {
+  var navWrap = document.querySelector('.home .nav .wrap');
+  if (btn && navWrap) {
+    btn.classList.add('home-lang');
+    navWrap.appendChild(btn);
+  } else if (!btn) {
     btn = document.createElement('button');
     btn.id = 'lang-btn';
     btn.type = 'button';
@@ -89,12 +119,19 @@
   function setLang(l) {
     restore();
     de.lang = l;
-    if (l === 'en') { walk(document.body); document.title = origTitle.replace('Вики', 'Wiki'); }
-    else document.title = origTitle;
+    if (!IS_EN) {
+      if (l === 'en') { walk(document.body); document.title = origTitle.replace('Вики', 'Wiki'); }
+      else document.title = origTitle;
+    }
     btn.innerHTML = '<span style="opacity:' + (l === 'ru' ? 1 : .45) + '">RU</span> | <span style="opacity:' + (l === 'en' ? 1 : .45) + '">EN</span>';
-    try { localStorage.setItem(KEY, l); } catch (e) {}
   }
-  btn.onclick = function () { setLang(de.lang === 'en' ? 'ru' : 'en'); };
-  setLang(pick());
+  btn.onclick = function () {
+    var target = de.lang === 'en' ? 'ru' : 'en';
+    remember(target);
+    if (TWIN && target !== PAGE) { location.href = TWIN; return; }
+    setLang(target);
+  };
+  // на английской странице текст уже английский; на русской без близнеца работает словарь
+  setLang(IS_EN ? 'en' : (ex || auto()));
 })();
 </script>
