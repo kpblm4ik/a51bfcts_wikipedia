@@ -1,0 +1,151 @@
+---
+layout: default
+lang: en
+permalink: /en/summoncoil.html
+title: "Summon Coil — a51bfcts Wiki"
+title_en: "Summon Coil"
+description: "Summon Coil in Area 51 But Find Coils To Survive (Roblox): how to get it, what it does, and every block color it can summon."
+custom_css: /css/main.css
+---
+<h1>Summon Coil</h1>
+
+<div class="item-card">
+<img src="{{ '/images/Screenshot_20261006_083912.avif' | relative_url }}" alt="Summon Coil">
+<img src="{{ '/images/Screenshot_20261006_083941.avif' | relative_url }}" alt="Summon Coil">
+</div>
+
+<p><strong><em>Description</em></strong> <em>- summon random and useless blocks with a spell</em></p>
+
+<p><strong>Summon Coil</strong> is one of five coils that require earning a badge in the game; the other four are: <a href="{{ '/fissioncoil.html' | relative_url }}"><strong>Fission Coil</strong></a>, <a href="{{ '/flexcoil.html' | relative_url }}"><strong>Flex Coil</strong></a>, <a href="{{ '/zowkycoil.html' | relative_url }}"><strong>Zowky Coil</strong></a>, <a href="{{ '/guardiancoil.html' | relative_url }}"><strong>Guardian Coil</strong></a>. This coil's special feature is that it summons blocks measuring 4 by 2 by 1 (Length-Width-Height) that serve no purpose other than decoration. All the block colors found are shown below.</p>
+
+<sub><a href="#end-of-cubes">Too lazy to scroll? Click here to jump to the end of the block list</a></sub>
+
+<div class="main-sector-card">
+    <h3 style="color: #ffffff; text-align: center; text-shadow: 0 0 15px #a066ff, 0 0 5px rgba(138, 43, 226, 0.8); margin-bottom: 20px;">
+        All block colors
+    </h3>
+    <div id="svgContainer" style="width: 100%; max-width: 600px; margin: 0 auto;"></div>
+</div>
+
+<script>
+// FOUND A NEW COLOR? JUST ADD A LINE TO THE END OF THE LIST:
+const COIL_COLORS = [
+  { hex: "#3D1C02", name: "Brown" }, { hex: "#0D0D0D", name: "Black" },
+  { hex: "#5C2E00", name: "Dark-orange" }, { hex: "#F5D000", name: "Yellow" },
+  { hex: "#6BBF4A", name: "Light green" }, { hex: "#D8D8D8", name: "Gray" },
+  { hex: "#6B1F8A", name: "Purple" }, { hex: "#1A5C10", name: "Dark-green" },
+  { hex: "#DDD5A0", name: "Sand" }, { hex: "#7A1010", name: "Burgundy" },
+  { hex: "#CC1414", name: "Bright-red" }, { hex: "#1428A0", name: "Dark-blue" },
+  { hex: "#5BC8C8", name: "Light-turquoise" }, { hex: "#C85500", name: "Orange" },
+  { hex: "#5A8A78", name: "Pastel-green" }, { hex: "#AACC00", name: "Lime" },
+  { hex: "#6B5A4A", name: "Dusty brown" }, { hex: "#1A1A8C", name: "Deep blue" },
+  { hex: "#C87060", name: "Terracotta" }, { hex: "#880088", name: "Violet" },
+  { hex: "#2D0035", name: "Plum" }, { hex: "#00DDE0", name: "Bright-green" },
+  { hex: "#6B6030", name: "Olive" }, { hex: "#C08878", name: "Flesh-pink" },
+  { hex: "#FF00CC", name: "Pink" }, { hex: "#1A8C00", name: "Green" },
+  { hex: "#00DDEE", name: "Sky blue" }, { hex: "#C8AEA0", name: "Beige" },
+  { hex: "#0000CC", name: "Pure blue" }, { hex: "#4477CC", name: "Denim" },
+  { hex: "#3A3A3A", name: "Graphite" }, { hex: "#B5341A", name: "Brick" },
+  { hex: "#F0EDE8", name: "White" }, { hex: "#6B3A1A", name: "Medium-brown" },
+  { hex: "#7B2010", name: "Dark-brick" }
+];
+
+function darken(hex, factor) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.floor((n >> 16 & 255) * factor);
+  const g = Math.floor((n >> 8 & 255) * factor);
+  const b = Math.floor((n & 255) * factor);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+function lighten(hex, t) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round((n >> 16 & 255) + (255 - (n >> 16 & 255)) * t);
+  const g = Math.round((n >> 8 & 255) + (255 - (n >> 8 & 255)) * t);
+  const b = Math.round((n & 255) + (255 - (n & 255)) * t);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+const STUD = 55;
+const BRICK_W = 2 * STUD;
+const BRICK_H = 4 * STUD;
+const TEXT_SPACE = 40;
+const COLS = 5;
+const WIDTH = 600;
+const PAD_X = Math.floor((WIDTH - COLS * BRICK_W) / (COLS + 1));
+const PAD_Y = 50;
+const totalRows = Math.ceil(COIL_COLORS.length / COLS);
+const HEIGHT = totalRows * (BRICK_H + PAD_Y + TEXT_SPACE) + PAD_Y;
+
+let svg = "";
+
+COIL_COLORS.forEach((item, idx) => {
+  const col = idx % COLS;
+  const row = Math.floor(idx / COLS);
+  const bx = PAD_X + col * (BRICK_W + PAD_X);
+  const by = PAD_Y + row * (BRICK_H + PAD_Y + TEXT_SPACE);
+
+  const edge  = darken(item.hex, 0.75);
+  const shade = darken(item.hex, 0.45);
+  const slope = lighten(item.hex, 0.22);
+
+  svg += `<rect x="${bx}" y="${by}" width="${BRICK_W}" height="${BRICK_H}" rx="4" fill="${item.hex}" stroke="${edge}" stroke-width="2"/>\n`;
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 2; c++) {
+      const cx = bx + c * STUD + STUD / 2;
+      const cy = by + r * STUD + STUD / 2;
+      const S = 36;
+      const x = cx - S / 2, y = cy - S / 2;
+      svg += `<rect x="${x}" y="${y}" width="${S}" height="${S}" rx="9" fill="${shade}"/>\n`;
+      svg += `<rect x="${x + 2}" y="${y + 2.5}" width="${S - 3}" height="${S - 3.5}" rx="8" fill="${slope}"/>\n`;
+      svg += `<rect x="${x + 4.5}" y="${y + 4}" width="${S - 12}" height="${S - 12}" rx="5" fill="${item.hex}"/>\n`;
+    }
+  }
+
+  const ty = by + BRICK_H + 22;
+  const cxText = bx + BRICK_W / 2;
+  const style = `font-size="13" fill="#e8e0f5" text-anchor="middle" font-family="Trebuchet MS, sans-serif"`;
+  if (item.name.includes('-')) {
+    const parts = item.name.split('-');
+    svg += `<text x="${cxText}" y="${ty}" ${style}>${parts[0]}-</text>\n`;
+    svg += `<text x="${cxText}" y="${ty + 16}" ${style}>${parts[1]}</text>\n`;
+  } else {
+    svg += `<text x="${cxText}" y="${ty}" ${style}>${item.name}</text>\n`;
+  }
+});
+
+let box = document.getElementById('svgContainer');
+if (!box) {
+  box = document.createElement('div');
+  box.id = 'svgContainer';
+  const me = document.currentScript;
+  if (me && me.parentNode) {
+    me.parentNode.insertBefore(box, me);
+  } else {
+    (document.querySelector('.wrapper') || document.body).appendChild(box);
+  }
+}
+if (box.tagName.toLowerCase() === 'svg') {
+  box.setAttribute('viewBox', `0 0 ${WIDTH} ${HEIGHT}`);
+  box.setAttribute('width', '100%');
+  box.innerHTML = svg;
+} else {
+  box.innerHTML = `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="100%" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
+}
+</script>
+
+<a name="end-of-cubes" id="end-of-cubes"></a>
+
+<h2>Trivia</h2>
+
+<p>This coil is fairly fast, fast enough to cover medium distances.</p>
+
+<p>Even though the summoned blocks are useless, they are an important part of the infinite jump to a wall without using an infinite-jump coil.</p>
+
+<p>The original photo for the Summon Coil logo is <a href="https://pixabay.com/vectors/gradient-banner-wallpaper-events-7258997/">on Pixabay</a> (@satheeshsankaran)°.</p>
+
+<p><strong>° - a VPN is required to visit the site</strong></p>
+
+<div style="text-align: center; margin-top: 20px;">
+  <a href="{{ '/en/coils.html' | relative_url }}" class="lang-btn">Back to Coils</a>
+</div>
