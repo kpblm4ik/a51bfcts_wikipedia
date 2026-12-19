@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    {% comment %}Заголовок: русское название страницы + английское (из title_en в шапке страницы или из имени файла), чтобы искали на обоих языках{% endcomment %}
+    {% comment %}Заголовок: у страницы с близнецом (/x.html <-> /en/x.html) — только свой язык. Если близнеца нет: русское название + английское (из title_en в шапке или из имени файла){% endcomment %}
     {% include seo-names.html path=page.path %}
     {% include lang-twin.html %}
     {% assign seo_en = page.title_en | default: en_title | strip %}
     {% assign seo_ru = page.title | default: 'a51bfcts Вики' %}
-    {% if page.layout == 'home' or page.layout == 'home-en' or page.url == '/' or page.url == '/index.html' or seo_en == '' or seo_ru contains seo_en %}{% assign full_title = seo_ru %}{% else %}{% assign full_title = seo_ru | append: ' — ' | append: seo_en %}{% endif %}
+    {% if page.layout == 'home' or page.layout == 'home-en' or page.url == '/' or page.url == '/index.html' or twin_url != '' or seo_en == '' or seo_ru contains seo_en %}{% assign full_title = seo_ru %}{% else %}{% assign full_title = seo_ru | append: ' — ' | append: seo_en %}{% endif %}
     <title>{{ full_title }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ '/images/favicon.svg' | relative_url }}">
 
