@@ -114,6 +114,14 @@ body.home{padding:0 0 env(safe-area-inset-bottom,0);background:var(--bg)}
 .home .pill{display:inline-block;font-size:13px;line-height:1;padding:7px 14px;border-radius:99px;border:1px solid rgba(var(--neon-rgb),.5);transition:.2s}
 .home .pill:hover{border-color:var(--neon)}
 .home .pill.fill{background:var(--neon);border-color:var(--neon);color:#fff}
+.home #lang-btn{background:transparent;color:var(--ink)}
+/* Узкий экран: кнопки шапки (в том числе RU | EN) переносятся на вторую строку и не уходят за край */
+@media(max-width:560px){
+  .home .nav .wrap{height:auto;min-height:52px;padding-top:6px;padding-bottom:6px}
+  .home .nav b{display:none}
+  .home .nav div{flex:1 1 auto;flex-shrink:1;flex-wrap:wrap;justify-content:center;gap:6px}
+  .home .pill{padding:6px 11px}
+}
 .home .link{color:var(--neon);font-size:17px}
 .home .link:hover{text-decoration:underline}
 

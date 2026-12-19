@@ -85,8 +85,6 @@
 {% comment %}Плашка tapi-banner временно отключена (файл _includes/tapi-banner.html оставлен, чтобы вернуть: {% include tapi-banner.html %}){% endcomment %}
 {% unless svc_pages contains page.url %}{% include lang-switch.html %}{% endunless %}
 {% include split-view.html %}
-{% unless svc_pages contains page.url %}<!-- Ивент «Деньги падают с неба»: кнопка в правом верхнем углу. event-boot.js подключает настоящие рельсы (event-gis.js) к js/event.js -->
-<script src="{{ '/js/event-gis-patch.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
-<script src="{{ '/js/event-boot.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% endunless %}
+{% comment %}Ивент «Деньги падают с неба» отключён: скрипты js/event-gis-patch.js и js/event-boot.js больше не подключаются (кнопки в правом верхнем углу нет). Файлы js/event*.js оставлены в репо. Чтобы вернуть ивент, подключи эти два скрипта с defer в конце body.{% endcomment %}
 </body>
 </html>
