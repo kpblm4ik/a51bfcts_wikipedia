@@ -1,7 +1,7 @@
 ---
 permalink: /summoncoil.html
 layout: default
-title: Главная — a51bfcts Вики
+title: Катушка призыва — a51bfcts Вики
 custom_css: /css/main.css
 ---
 
