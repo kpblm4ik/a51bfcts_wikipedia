@@ -1,0 +1,381 @@
+---
+layout: default
+title: Перевод страниц RU → EN (служебная)
+custom_css: /css/main.css
+noindex: true
+sitemap: false
+permalink: /tools/translate.html
+---
+<script>window.TR = { base: {{ site.baseurl | jsonify }} };</script>
+{% raw %}
+<h1>🌐 Перевод страницы RU → EN</h1>
+<p>Служебная страница владельца. Берёт готовую русскую страницу, переводит её (сначала из памяти и словаря терминов, и только новое отправляет в движок), даёт поправить и сохраняет как <code>en/имя.html</code>. Всё, что ты поправил, попадает в память и больше не переводится заново.</p>
+
+<div style="margin:12px 0">
+  <label>Страница (имя файла без .html)
+    <input id="pg" list="pgl" type="text" placeholder="summoncoil" autocomplete="off">
+  </label>
+  <datalist id="pgl"></datalist>
+  <label>Движок
+    <select id="eng">
+      <option value="auto">Авто: Chrome на устройстве, иначе Google</option>
+      <option value="chrome">Chrome на устройстве (ничего не уходит в сеть)</option>
+      <option value="gtx">Google, неофициальный (бесплатно)</option>
+      <option value="cloud">Google Cloud Translation (ключ API)</option>
+      <option value="none">Только память и словарь</option>
+    </select>
+  </label>
+  <label>Ключ Cloud API (нужен только для Cloud)
+    <input id="key" type="password" autocomplete="off" placeholder="AIza...">
+  </label>
+  <button id="go">🌐 Загрузить и перевести</button>
+</div>
+<p id="stat"></p>
+
+<div id="seg"></div>
+
+<div id="fin" hidden>
+  <h2>Файл</h2>
+  <label>Английское название (title_en)
+    <input id="tEn" type="text">
+  </label>
+  <label>Описание для поиска (description)
+    <textarea id="desc" rows="3"></textarea>
+  </label>
+  <label>Кнопка внизу
+    <select id="back">
+      <option value="">Без кнопки</option>
+      <option value="/en/coils.html|Back to Coils">Back to Coils</option>
+      <option value="/en/wands.html|Back to Wands">Back to Wands</option>
+      <option value="/en/other.html|Back to Other items">Back to Other items</option>
+      <option value="/en/index.html|Back to Home">Back to Home</option>
+    </select>
+  </label>
+  <button id="build">🧱 Собрать файл</button>
+  <p id="warn"></p>
+  <textarea id="out" rows="14" style="font-family:monospace;font-size:12px"></textarea>
+  <div style="margin:12px 0">
+    <button id="dl">⬇️ Скачать</button>
+  </div>
+  <label>GitHub-токен (тот же, что в «Опасной зоне»)
+    <input id="pat" type="password" autocomplete="off" placeholder="github_pat_...">
+  </label>
+  <label><input id="rem" type="checkbox"> запомнить токен и ключ в этом браузере</label>
+  <button id="commit">✅ Залить en/файл и память в репозиторий</button>
+  <p id="msg"></p>
+</div>
+
+<p style="opacity:.7;font-size:14px">Словарь терминов: <code>data/glossary.json</code> (поле <code>protect</code>: русская фраза, <code>*</code> в конце слова разрешает любые окончания; поле <code>fix</code>: исправление типичных ошибок движка). Память: <code>data/translation-memory.json</code>.</p>
+
+<script>
+const $ = s => document.querySelector(s);
+const BASE = (window.TR.base || '').replace(/\/$/, '');
+const API = 'https://api.github.com/repos/kpblm4ik/a51bfcts_wikipedia/contents/';
+const norm = s => s.replace(/\s+/g, ' ').trim();
+const hasRu = s => /[А-Яа-яЁё]/.test(s);
+const stat = t => { $('#stat').textContent = t; };
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let GLC = [], FIX = [], TM = {}, segs = [], root = null, pageFile = '', sent = 0;
+const have = {};
+
+try { $('#pat').value = localStorage.getItem('dz_pat') || ''; $('#key').value = localStorage.getItem('tr_key') || ''; } catch (_) {}
+
+/* ---------- словарь и память ---------- */
+function compile(list) {
+  return list.map(p => {
+    const words = String(p[0]).trim().split(/\s+/).map(w => w.endsWith('*') ? reEsc(w.slice(0, -1)) + '[а-яё]*' : reEsc(w));
+    return { re: new RegExp('(?<![а-яёa-z0-9-])' + words.join('\\s+') + '(?![а-яёa-z0-9])', 'giu'), en: p[1], len: String(p[0]).length };
+  }).sort((a, b) => b.len - a.len);
+}
+async function loadData() {
+  try {
+    const r = await fetch(BASE + '/data/glossary.json', { cache: 'no-store' });
+    if (r.ok) { const g = await r.json(); GLC = compile(g.protect || []); FIX = (g.fix || []).map(f => [new RegExp(f[0], f[2] || 'g'), f[1]]); }
+  } catch (_) {}
+  try {
+    const r = await fetch(BASE + '/data/translation-memory.json', { cache: 'no-store' });
+    if (r.ok) { TM = (await r.json()).memory || {}; }
+  } catch (_) {}
+}
+function protect(text, map) {
+  let t = text;
+  for (const g of GLC) t = t.replace(g.re, () => { map.push(g.en); return 'QZ' + (map.length - 1) + 'ZQ'; });
+  return t;
+}
+function finish(raw, map, ru) {
+  let lost = map.some((_, i) => !new RegExp('QZ\\s*' + i + '\\s*ZQ', 'i').test(raw));
+  let t = raw.replace(/QZ\s*(\d+)\s*ZQ/gi, (m, i) => map[+i] !== undefined ? map[+i] : m);
+  for (const f of FIX) t = t.replace(f[0], f[1]);
+  if (/^[А-ЯЁ]/.test(ru) && /^[a-z]/.test(t)) t = t[0].toUpperCase() + t.slice(1);
+  if (/QZ\d*ZQ/i.test(t)) lost = true;
+  return { t: t, lost: lost };
+}
+
+/* ---------- движки ---------- */
+async function gtx(t) {
+  const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=' + encodeURIComponent(t));
+  if (!r.ok) throw new Error('Google ' + r.status);
+  const j = await r.json();
+  return j[0].map(x => x[0]).join('');
+}
+async function cloud(arr, key) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += 50) {
+    const r = await fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: arr.slice(i, i + 50), source: 'ru', target: 'en', format: 'text' })
+    });
+    if (!r.ok) throw new Error('Cloud API ' + r.status);
+    const j = await r.json();
+    j.data.translations.forEach(x => out.push(x.translatedText));
+  }
+  return out;
+}
+async function pickEngine() {
+  let kind = $('#eng').value;
+  const opts = { sourceLanguage: 'ru', targetLanguage: 'en' };
+  if (kind === 'auto') {
+    let ok = false;
+    try { ok = ('Translator' in self) && (await Translator.availability(opts)) !== 'unavailable'; } catch (_) {}
+    kind = ok ? 'chrome' : 'gtx';
+  }
+  if (kind === 'chrome') {
+    if (!('Translator' in self)) throw new Error('Translator API нет в этом браузере (Chrome 138+; на Android не везде). Выбери другой движок.');
+    const tr = await Translator.create(Object.assign({ monitor(m) { m.addEventListener('downloadprogress', e => stat('Скачиваю языковую модель: ' + Math.round(e.loaded * 100) + '%')); } }, opts));
+    return { kind: kind, run: async arr => { const o = []; for (const t of arr) { o.push(await tr.translate(t)); sent++; stat('Перевожу: ' + o.length + ' из ' + arr.length); } return o; } };
+  }
+  if (kind === 'cloud') {
+    const key = $('#key').value.trim();
+    if (!key) throw new Error('Введи ключ Cloud API');
+    return { kind: kind, run: async arr => { sent += arr.length; return cloud(arr, key); } };
+  }
+  if (kind === 'gtx') {
+    return { kind: kind, run: async arr => { const o = []; for (const t of arr) { o.push(await gtx(t)); sent++; stat('Перевожу: ' + o.length + ' из ' + arr.length); await new Promise(r => setTimeout(r, 250)); } return o; } };
+  }
+  return { kind: 'none', run: async arr => arr };
+}
+
+/* ---------- сбор сегментов ---------- */
+function collect(r) {
+  const list = [];
+  const w = r.ownerDocument.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    const p = n.parentElement;
+    if (!p || p.closest('script,style,pre,code,textarea')) continue;
+    const raw = n.nodeValue;
+    if (!hasRu(raw)) continue;
+    list.push({ node: n, attr: null, ru: norm(raw), pre: raw.match(/^\s*/)[0], post: raw.match(/\s*$/)[0] });
+  }
+  r.querySelectorAll('[alt],[title]').forEach(el => ['alt', 'title'].forEach(a => {
+    const v = el.getAttribute(a);
+    if (v && hasRu(v)) list.push({ node: el, attr: a, ru: norm(v), pre: '', post: '' });
+  }));
+  return list;
+}
+
+async function go() {
+  try {
+    const name = $('#pg').value.trim().replace(/\.html$/, '').replace(/^\//, '');
+    if (!name) { stat('Введи имя страницы'); return; }
+    pageFile = name + '.html';
+    sent = 0;
+    $('#fin').hidden = true;
+    stat('Готовлю движок...');
+    const eng = await pickEngine();
+    await loadData();
+    stat('Загружаю страницу...');
+    const r = await fetch(BASE + '/' + pageFile, { cache: 'no-store' });
+    if (!r.ok) throw new Error('Страница не найдена (' + r.status + ')');
+    const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+    root = doc.querySelector('.wrapper');
+    if (!root) throw new Error('На странице нет блока .wrapper: это не wiki-страница');
+    root.querySelectorAll('footer').forEach(f => f.remove());
+    const cw = doc.createTreeWalker(root, NodeFilter.SHOW_COMMENT), cs = [];
+    let c; while ((c = cw.nextNode())) cs.push(c);
+    cs.forEach(x => x.remove());
+
+    segs = collect(root);
+    const queue = [];
+    segs.forEach((s, i) => {
+      if (TM[s.ru] !== undefined) { s.en = TM[s.ru]; s.src = 'memory'; return; }
+      const map = [], p = protect(s.ru, map);
+      if (!hasRu(p)) { const f = finish(p, map, s.ru); s.en = f.t; s.src = 'glossary'; s.lost = f.lost; return; }
+      s.map = map; s.p = p; queue.push(i);
+    });
+    if (queue.length) {
+      const res = await eng.run(queue.map(i => segs[i].p));
+      queue.forEach((i, k) => {
+        const s = segs[i];
+        if (eng.kind === 'none') { s.en = s.ru; s.src = 'new'; s.lost = true; return; }
+        const f = finish(res[k], s.map, s.ru);
+        s.en = f.t; s.src = 'new'; s.lost = f.lost;
+      });
+    }
+    render();
+    applyValues();
+    const h1 = root.querySelector('h1');
+    $('#tEn').value = h1 ? norm(h1.textContent) : '';
+    let p1 = [...root.querySelectorAll('p')].map(p => norm(p.textContent)).find(t => t.length > 60) || '';
+    if (p1.length > 140) p1 = p1.slice(0, 140).replace(/\s+\S*$/, '') + '...';
+    $('#desc').value = (p1 + ' Area 51 But Find Coils To Survive (Roblox).').trim();
+    $('#fin').hidden = false;
+    const nm = segs.filter(s => s.src === 'memory').length, ng = segs.filter(s => s.src === 'glossary').length;
+    stat('Готово. Фраз: ' + segs.length + '. Из памяти: ' + nm + ', по словарю: ' + ng + ', отправлено в движок: ' + sent + '. Проверь переводы ниже.');
+  } catch (err) { stat('Ошибка: ' + (err.message || err)); }
+}
+
+function render() {
+  const box = $('#seg');
+  box.textContent = '';
+  segs.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.style.cssText = 'margin:10px 0;padding:10px;border:1px solid rgba(160,102,255,.3);border-radius:14px';
+    const tag = document.createElement('span');
+    tag.style.cssText = 'font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid currentColor;margin-right:8px';
+    const t = s.lost ? ['⚠ проверь', '#ff6b6b'] : s.src === 'memory' ? ['память', '#5cf2c8'] : s.src === 'glossary' ? ['словарь', '#a066ff'] : ['новый', '#f5d000'];
+    tag.textContent = t[0]; tag.style.color = t[1];
+    const ru = document.createElement('span');
+    ru.style.cssText = 'font-size:13px;opacity:.7';
+    ru.textContent = s.ru;
+    const ta = document.createElement('textarea');
+    ta.id = 'e' + i; ta.value = s.en; ta.rows = Math.max(1, Math.ceil(s.en.length / 40));
+    ta.style.cssText = 'width:100%;margin-top:6px';
+    d.append(tag, ru, ta);
+    box.append(d);
+  });
+}
+function applyValues() {
+  segs.forEach((s, i) => {
+    const v = norm($('#e' + i).value);
+    if (s.attr) s.node.setAttribute(s.attr, v); else s.node.nodeValue = s.pre + v + s.post;
+  });
+}
+
+/* ---------- сборка файла ---------- */
+function loc(u) {
+  let abs;
+  try { abs = new URL(u, location.origin + BASE + '/' + pageFile); } catch (_) { return null; }
+  if (abs.origin !== location.origin) return null;
+  let p = abs.pathname;
+  if (BASE && p.startsWith(BASE + '/')) p = p.slice(BASE.length);
+  return { path: p, hash: abs.hash };
+}
+const lq = p => "{{ '" + p + "' | relative_url }}";
+async function has(path) {
+  if (path === '/en/' + pageFile) return true;
+  if (have[path] !== undefined) return have[path];
+  try { const r = await fetch(BASE + path, { method: 'HEAD', cache: 'no-store' }); have[path] = r.ok; } catch (_) { have[path] = false; }
+  return have[path];
+}
+async function build() {
+  try {
+    applyValues();
+    const clone = root.cloneNode(true);
+    clone.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(h => h.removeAttribute('id'));
+    clone.querySelectorAll('img').forEach(im => {
+      im.removeAttribute('loading'); im.removeAttribute('decoding');
+      const u = loc(im.getAttribute('src') || '');
+      if (u) im.setAttribute('src', lq(u.path));
+    });
+    for (const a of clone.querySelectorAll('a[href]')) {
+      const h = a.getAttribute('href');
+      if (/^(#|mailto:|tel:|javascript:)/i.test(h)) continue;
+      const u = loc(h);
+      if (!u) continue;
+      let p = u.path;
+      if (!p.startsWith('/en/')) {
+        const cand = (p === '/' || p === '/index.html') ? '/en/index.html' : (/\.html$/.test(p) ? '/en' + p : '');
+        if (cand && await has(cand)) p = cand;
+      }
+      a.setAttribute('href', lq(p) + u.hash);
+    }
+    let body = clone.innerHTML.replace(/\n{3,}/g, '\n\n').trim();
+    const b = $('#back').value.split('|');
+    if (b[0]) body += '\n\n<div style="text-align: center; margin-top: 20px;">\n  <a href="' + lq(b[0]) + '" class="lang-btn">' + b[1] + '</a>\n</div>';
+    const tEn = $('#tEn').value.trim();
+    const fm = ['---', 'layout: default', 'lang: en', 'permalink: /en/' + pageFile,
+      'title: ' + JSON.stringify(tEn + ' — a51bfcts Wiki'), 'title_en: ' + JSON.stringify(tEn),
+      'description: ' + JSON.stringify(norm($('#desc').value)), 'custom_css: /css/main.css', '---'].join('\n');
+    $('#out').value = fm + '\n' + body + '\n';
+    const warns = [];
+    if (clone.querySelector('script')) warns.push('На странице есть <script>: тексты внутри скрипта не переведены, проверь вручную.');
+    if (/\{\{|\{%/.test(body.replace(/\{\{ '[^']*' \| relative_url \}\}/g, ''))) warns.push('В тексте есть символы {{ или {%: Jekyll попытается их выполнить.');
+    const bad = segs.filter(s => s.lost).length;
+    if (bad) warns.push('Помечено «⚠ проверь»: ' + bad + ' (потерян термин или фраза не переведена).');
+    $('#warn').textContent = warns.join(' ');
+  } catch (err) { $('#warn').textContent = 'Ошибка сборки: ' + (err.message || err); }
+}
+
+function memNew() {
+  const m = {};
+  segs.forEach((s, i) => {
+    const en = norm($('#e' + i).value);
+    if (en && en !== s.ru && en !== TM[s.ru]) m[s.ru] = en;
+  });
+  return m;
+}
+
+/* ---------- GitHub ---------- */
+const hdr = p => ({ Authorization: 'Bearer ' + p, Accept: 'application/vnd.github+json' });
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0)));
+const b64e = s => { let r = ''; new TextEncoder().encode(s).forEach(x => r += String.fromCharCode(x)); return btoa(r); };
+const url = path => API + path.split('/').map(encodeURIComponent).join('/');
+async function ghGet(path, pat) {
+  const r = await fetch(url(path) + '?ref=main', { headers: hdr(pat), cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(path + ': GitHub ' + r.status);
+  const f = await r.json();
+  return { sha: f.sha, text: b64d(f.content) };
+}
+async function ghPut(path, text, msg, pat, sha) {
+  const w = await fetch(url(path), {
+    method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hdr(pat)),
+    body: JSON.stringify({ message: msg, content: b64e(text), sha: sha, branch: 'main' })
+  });
+  if (!w.ok) throw new Error(path + ': коммит не удался (' + w.status + ')');
+}
+async function commit() {
+  try {
+    const pat = $('#pat').value.trim();
+    if (!pat) { $('#msg').textContent = 'Нужен GitHub-токен'; return; }
+    if (!$('#out').value.trim()) await build();
+    const text = $('#out').value;
+    if (!text.trim()) return;
+    $('#msg').textContent = 'Заливаю...';
+    const cur = await ghGet('en/' + pageFile, pat);
+    await ghPut('en/' + pageFile, text, 'EN: ' + pageFile, pat, cur && cur.sha);
+    const add = memNew();
+    const mf = await ghGet('data/translation-memory.json', pat);
+    const j = mf ? JSON.parse(mf.text) : { memory: {} };
+    j.memory = Object.assign(j.memory || {}, add);
+    await ghPut('data/translation-memory.json', JSON.stringify(j, null, 1) + '\n', 'Память переводов: ' + pageFile, pat, mf && mf.sha);
+    Object.assign(TM, add);
+    try { if ($('#rem').checked) { localStorage.setItem('dz_pat', pat); localStorage.setItem('tr_key', $('#key').value.trim()); } } catch (_) {}
+    $('#msg').textContent = '✅ Залито: en/' + pageFile + ' и память (+' + Object.keys(add).length + ' фраз). Страница появится после пересборки Pages (~1 минута).';
+  } catch (err) { $('#msg').textContent = 'Ошибка: ' + (err.message || err); }
+}
+
+$('#go').onclick = go;
+$('#build').onclick = build;
+$('#commit').onclick = commit;
+$('#dl').onclick = async () => {
+  if (!$('#out').value.trim()) await build();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('#out').value], { type: 'text/html' }));
+  a.download = pageFile;
+  a.click();
+};
+
+/* список страниц из sitemap */
+(async () => {
+  try {
+    const r = await fetch(BASE + '/sitemap.xml', { cache: 'no-store' });
+    if (!r.ok) return;
+    const xml = new DOMParser().parseFromString(await r.text(), 'text/xml');
+    const names = [...xml.querySelectorAll('loc')].map(l => l.textContent).filter(u => /\.html$/.test(u) && !/\/en\//.test(u)).map(u => u.split('/').pop().replace(/\.html$/, ''));
+    $('#pgl').innerHTML = [...new Set(names)].map(n => '<option value="' + n + '">').join('');
+  } catch (_) {}
+})();
+</script>
+{% endraw %}
